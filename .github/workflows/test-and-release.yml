@@ -37,6 +37,15 @@ concurrency:
   group: '${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}'
   cancel-in-progress: true
 
+env:
+  # librnp commit that the post-quantum cryptography job builds. It is the head
+  # of main until the v0.19.0 tag exists, then it is replaced with the tag.
+  RNP_PQC_REF: db6ec5ae32de2de551dfb512f8c18e4d5eb7603e
+  # Botan 3.14.1 is the recommended version for post-quantum cryptography:
+  # 3.14.0 fixed the ML-DSA private key encoding, 3.13.0 has a secp521r1 defect.
+  BOTAN_VERSION: 3.14.1
+  BOTAN_SHA256: 5b85cba0f014d344eb8e9919aee0a3bdc31e16acb05816410025be9bee1e0930
+
 jobs:
   prepare:
     runs-on: ubuntu-latest
@@ -125,6 +134,93 @@ jobs:
         # no CODECOV_TOKEN secret exists yet; don't fail CI until one is added
         # (the repo's protected main branch makes uploads require a token)
         fail_ci_if_error: false
+
+  # Post-quantum cryptography and the crypto refresh of RFC 9580 need a librnp
+  # build with -DENABLE_PQC=On -DENABLE_CRYPTO_REFRESH=On and Botan 3.10 or
+  # newer. The jobs above use Botan 2 on Ubuntu and do not exercise them.
+  pqc:
+    name: librnp main with post-quantum cryptography (Botan ${{ env.BOTAN_VERSION }})
+    runs-on: ubuntu-latest
+    env:
+      LD_LIBRARY_PATH: /usr/local/lib
+    steps:
+    - name: Install packages Ubuntu
+      run: sudo apt-get install cmake libjson-c-dev libbz2-dev zlib1g-dev
+
+    - name: Checkout rnp
+      uses: actions/checkout@v4
+      with:
+        repository: rnpgp/rnp
+        path: rnp
+        submodules: true
+        ref: ${{ env.RNP_PQC_REF }}
+
+    - name: Record the librnp commit
+      run: |
+        echo "librnp commit: ${{ env.RNP_PQC_REF }}"
+        git -C rnp rev-parse HEAD
+
+    - name: Set the Botan prefix
+      run: echo "BOTAN_PREFIX=$RUNNER_TEMP/botan-${BOTAN_VERSION}" >> "$GITHUB_ENV"
+
+    - name: Cache Botan
+      id: botan-cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ env.BOTAN_PREFIX }}
+        key: botan-${{ env.BOTAN_VERSION }}-${{ hashFiles('rnp/ci/botan3-pqc-modules') }}
+
+    # Botan is built from source with the module list of the librnp commit,
+    # as ci/build_prebuilt.sh of librnp does.
+    - name: Build Botan
+      if: steps.botan-cache.outputs.cache-hit != 'true'
+      run: |
+        curl -sSfL -o "$RUNNER_TEMP/Botan-$BOTAN_VERSION.tar.xz" \
+          "https://botan.randombit.net/releases/Botan-$BOTAN_VERSION.tar.xz"
+        echo "$BOTAN_SHA256  $RUNNER_TEMP/Botan-$BOTAN_VERSION.tar.xz" | sha256sum -c -
+        tar xJf "$RUNNER_TEMP/Botan-$BOTAN_VERSION.tar.xz" -C "$RUNNER_TEMP"
+        modules="$(tr '\n' ',' < rnp/ci/botan3-pqc-modules | sed 's/,$//')"
+        python3 "$RUNNER_TEMP/Botan-$BOTAN_VERSION/configure.py" \
+          --cc-abi-flags="-O2 -fPIC" \
+          --build-targets=static \
+          --disable-shared-library \
+          --without-documentation \
+          --minimized-build \
+          --enable-modules="$modules" \
+          --prefix="$BOTAN_PREFIX"
+        make -C "$RUNNER_TEMP/Botan-$BOTAN_VERSION" -j3
+        make -C "$RUNNER_TEMP/Botan-$BOTAN_VERSION" install
+
+    - name: Configure rnp
+      run: |
+        cmake -B rnp/build -DBUILD_TESTING=OFF -DENABLE_DOC=OFF -DBUILD_SHARED_LIBS=ON \
+          -DCRYPTO_BACKEND=botan -DBOTAN_ROOT_DIR="$BOTAN_PREFIX" \
+          -DENABLE_PQC=On -DENABLE_CRYPTO_REFRESH=On rnp
+
+    - name: Build rnp
+      run: cmake --build rnp/build --parallel 3
+
+    - name: Install rnp
+      run: |
+        sudo cmake --install rnp/build
+        sudo ldconfig
+
+    - name: Checkout ruby-rnp
+      uses: actions/checkout@v4
+
+    - name: Setup Ruby and bundle
+      uses: ruby/setup-ruby@v1
+      with:
+        ruby-version: '3.4'
+        bundler-cache: true
+
+    - name: Show the librnp build and its post-quantum algorithms
+      run: |
+        rnpkeys --version
+        bundle exec ruby -Ilib -e 'require "rnp"; puts Rnp.version_string_full; p Rnp.supported_features("public key algorithm")'
+
+    - name: Test
+      run: bundle exec rake
 
   package-and-release:
     runs-on: ubuntu-latest
