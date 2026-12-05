@@ -244,6 +244,14 @@ module LibRnp
     # Curve25519 secret key bit tweaking
     rnp_key_25519_bits_tweak: [%i[pointer], :uint32],
     rnp_key_25519_bits_tweaked: [%i[pointer pointer], :uint32],
+    # RFC 9580 version 6 keys and post-quantum encryption. librnp exports
+    # these only from a build with the crypto refresh
+    # (-DENABLE_CRYPTO_REFRESH=On) or with post-quantum cryptography
+    # (-DENABLE_PQC=On).
+    rnp_op_generate_set_v6_key: [%i[pointer], :uint32],
+    rnp_op_encrypt_enable_pkesk_v6: [%i[pointer], :uint32],
+    rnp_op_encrypt_enable_skesk_v6: [%i[pointer], :uint32],
+    rnp_op_encrypt_prefer_pqc_enc_subkey: [%i[pointer], :uint32],
   }.each do |name, signature|
     present = !ffi_libraries[0].find_function(name.to_s).nil?
     if !present
