@@ -220,7 +220,7 @@ describe "post-quantum cryptography and version 6 keys of librnp 0.19.0" do
         expect_encrypt_and_sign(rnp, key, primary)
       end
 
-      it "encrypts with version 6 PQC_PKESK packets" do
+      it "encrypts with version 6 PKESK packets" do
         output = Rnp::Output.to_string
         enc = rnp.start_encrypt(input: plaintext_input, output: output)
         enc.pkesk_v6 = true
