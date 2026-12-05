@@ -291,7 +291,10 @@ describe Rnp.instance_method(:start_generate_subkey),
     end
   end
 
-  context "ECDSA + ECDH" do
+  # a minimized Botan build, as ci/botan3-pqc-modules of librnp defines one,
+  # does not provide the brainpool curves
+  context "ECDSA + ECDH",
+          skip: !Rnp.supports?("elliptic curve", "brainpoolP256r1") do
     before(:all) do
       @rnp = Rnp.new
       @primary = @rnp.generate(type: "ECDSA", curve: "secp256k1",
