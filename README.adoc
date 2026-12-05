@@ -17,6 +17,51 @@ affected by https://open.ribose.com/advisories/ra-2025-11-20/[CVE-2025-13470],
 where PKESK session keys were generated without cryptographically random
 values (older releases are not affected).
 
+== Post-quantum cryptography
+
+librnp 0.19.0 supports the post-quantum composite algorithms of
+https://datatracker.ietf.org/doc/draft-ietf-openpgp-pqc/[draft-ietf-openpgp-pqc].
+`ML-KEM-768+X25519`, `ML-KEM-1024+X448`, `ML-KEM-768+ECDH-P384`,
+`ML-KEM-1024+ECDH-P521`, `ML-KEM-768+ECDH-BP384` and `ML-KEM-1024+ECDH-BP512`
+are used for encryption, `ML-DSA-65+ED25519`, `ML-DSA-87+ED448`,
+`ML-DSA-65+ECDSA-P384`, `ML-DSA-87+ECDSA-P521`, `ML-DSA-65+ECDSA-BP384`,
+`ML-DSA-87+ECDSA-BP512`, `SLH-DSA-SHAKE-128f`, `SLH-DSA-SHAKE-128s` and
+`SLH-DSA-SHAKE-256s` for signatures. `Rnp.supported_features("public key algorithm")`
+returns the algorithms that the loaded library supports.
+
+This needs a librnp build with `-DENABLE_PQC=On` and
+`-DENABLE_CRYPTO_REFRESH=On` on a backend that provides them: Botan 3.10 or
+newer, or OpenSSL 3.5 or newer. On Botan, 3.14.1 is the recommended version.
+
+The names and the algorithm code points of the composites changed since
+librnp 0.18.1, so post-quantum keys that were made with librnp 0.18.x cannot
+be read and have to be generated again.
+
+[source,ruby]
+----
+require 'rnp'
+
+rnp = Rnp.new
+
+# Generate a version 6 key, as the composites other than ML-KEM-768+X25519
+# are defined for version 6 keys only. Without `v6` the key is a version 4 key.
+op = rnp.start_generate(type: 'ML-DSA-65+ED25519')
+op.options = { userid: 'alice@example.com', v6: true }
+key = op.execute
+op = rnp.start_generate_subkey(primary: key, type: 'ML-KEM-768+X25519')
+op.v6 = true
+op.execute
+key = rnp.find_key(fingerprint: key.fingerprint)
+
+data = 'data'
+signature = rnp.detached_sign(input: Rnp::Input.from_string(data), signers: key)
+rnp.detached_verify(data: Rnp::Input.from_string(data),
+                    signature: Rnp::Input.from_string(signature))
+
+encrypted = rnp.encrypt(input: Rnp::Input.from_string(data), recipients: key)
+rnp.decrypt(input: Rnp::Input.from_string(encrypted)) # => "data"
+----
+
 == Installation
 
 Add this line to your application's Gemfile:
