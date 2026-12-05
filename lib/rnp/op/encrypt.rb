@@ -94,12 +94,55 @@ class Rnp
     # @option opts [String] :hash (see #hash=)
     # @option opts [Time] :creation_time (see #creation_time=)
     # @option opts [Time] :expiration_time (see #expiration_time=)
+    # @option opts [Boolean] :pkesk_v6 (see #pkesk_v6=)
+    # @option opts [Boolean] :skesk_v6 (see #skesk_v6=)
+    # @option opts [Boolean] :prefer_pqc (see #prefer_pqc=)
     def options=(opts)
       %i{armored compression cipher aead hash creation_time
-         expiration_time}.each do |prop|
+         expiration_time pkesk_v6 skesk_v6 prefer_pqc}.each do |prop|
         value = opts[prop]
         send("#{prop}=", value) unless value.nil?
       end
+    end
+
+    # Set whether to create version 6 Public-Key Encrypted Session Key
+    # packets.
+    #
+    # This results in a version 2 SEIPD packet, as RFC 9580 specifies, where
+    # the recipients allow it. Off by default.
+    #
+    # @note This requires a librnp build with the crypto refresh enabled.
+    #
+    # @param pkesk_v6 [Boolean] true to create version 6 PKESK packets
+    def pkesk_v6=(pkesk_v6)
+      Rnp.call_ffi(:rnp_op_encrypt_enable_pkesk_v6, @ptr) if pkesk_v6
+    end
+
+    # Set whether to create version 6 Symmetric-Key Encrypted Session Key
+    # packets.
+    #
+    # This results in a version 2 SEIPD packet where an AEAD algorithm is
+    # chosen. Off by default.
+    #
+    # @note This requires a librnp build with the crypto refresh enabled.
+    #
+    # @param skesk_v6 [Boolean] true to create version 6 SKESK packets
+    def skesk_v6=(skesk_v6)
+      Rnp.call_ffi(:rnp_op_encrypt_enable_skesk_v6, @ptr) if skesk_v6
+    end
+
+    # Set whether to prefer post-quantum encryption subkeys over classical
+    # ones.
+    #
+    # The recipient is selected when {#add_recipient} is called, so this must
+    # be set first. Off by default.
+    #
+    # @note This requires a librnp build with post-quantum cryptography
+    #   enabled.
+    #
+    # @param prefer_pqc [Boolean] true to prefer post-quantum subkeys
+    def prefer_pqc=(prefer_pqc)
+      Rnp.call_ffi(:rnp_op_encrypt_prefer_pqc_enc_subkey, @ptr) if prefer_pqc
     end
 
     # Set whether the output will be ASCII-armored.

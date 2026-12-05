@@ -45,13 +45,26 @@ class Rnp
     # @option opts [Integer] :lifetime (see #lifetime=)
     # @option opts [String] :userid (see #userid=)
     # @option opts [String] :usage (see #usage=)
+    # @option opts [Boolean] :v6 (see #v6=)
     def options=(opts)
       %i{bits qbits curve hash s2k_hash s2k_iterations
          s2k_cipher password protection_mode lifetime
-         userid usage preferences}.each do |prop|
+         userid usage preferences v6}.each do |prop|
         value = opts[prop]
         send("#{prop}=", value) unless value.nil?
       end
+    end
+
+    # Set whether the generated key or subkey is a version 6 key (RFC 9580).
+    #
+    # Version 4 is the default. The post-quantum composite algorithms other
+    # than ML-KEM-768+X25519 are defined for version 6 keys only.
+    #
+    # @note This requires a librnp build with the crypto refresh enabled.
+    #
+    # @param v6 [Boolean] true to generate a version 6 key
+    def v6=(v6)
+      Rnp.call_ffi(:rnp_op_generate_set_v6_key, @ptr) if v6
     end
 
     # Set the bit length of the key.
