@@ -1,5 +1,13 @@
 == Changelog
 
+=== Unreleased
+* Support librnp 0.19.0: RFC 9580 version 6 keys, the post-quantum
+  composite algorithms and the GCM AEAD algorithm
+* Add the backup archive, human-readable entropy encoding and
+  verification output limit APIs of librnp 0.19.0
+* The composite algorithm names and code points changed since librnp
+  0.18.x; keys made with 0.18.x must be generated again
+
 === 1.1.0 [19-07-2026]
 * Support librnp 0.17.x/0.18.x; CI tests against v0.18.1
   (CVE-2025-13470) and the rnp main branch

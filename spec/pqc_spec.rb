@@ -3,8 +3,9 @@
 require "spec_helper"
 
 # Public key algorithm code points of librnp 0.19.0 (PGP_PKA_* in repgp_def.h).
-# Ed25519 is unchanged. The composite algorithms use the values 30 to 44 of
-# draft-ietf-openpgp-pqc, where librnp 0.18.1 used experimental values.
+# RFC 9980 assigns the values 30 to 36 only; the values 37 to 44 belong to the
+# Internet-Draft draft-ietf-openpgp-nist-bp-comp, which is not part of RFC 9980.
+# librnp 0.18.1 used other names and the provisional code points 105 to 119.
 PQC_CODE_POINTS = {
   "ED25519" => 27,
   "ML-DSA-65+ED25519" => 30,
@@ -286,11 +287,9 @@ describe "post-quantum cryptography and version 6 keys of librnp 0.19.0" do
       end
     end
 
-    # librnp omits the armor trailer together with the CRC24 footer and
-    # cannot read back the armored version 6 key it wrote (rnp commit
-    # 610ec098). This example fails once librnp writes the trailer, which is
-    # the signal to remove the pending flag.
-    it "imports the armored export", pending: "librnp omits the armor trailer" do
+    # librnp writes the armor trailer even when it omits the CRC24 footer, so
+    # the armored version 6 key can be read back.
+    it "imports the armored export" do
       public = key.export_public(with_subkeys: true)
       expect(public.end_with?("-----END PGP PUBLIC KEY BLOCK-----\r\n")).to be true
       other = Rnp.new

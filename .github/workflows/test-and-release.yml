@@ -40,7 +40,7 @@ concurrency:
 env:
   # librnp commit that the post-quantum cryptography job builds. It is the head
   # of main until the v0.19.0 tag exists, then it is replaced with the tag.
-  RNP_PQC_REF: db6ec5ae32de2de551dfb512f8c18e4d5eb7603e
+  RNP_PQC_REF: e0583b6b07e82a76c5e7daa0e6d09f108f676e3f
   # Botan 3.14.1 is the recommended version for post-quantum cryptography:
   # 3.14.0 fixed the ML-DSA private key encoding, 3.13.0 has a secp521r1 defect.
   BOTAN_VERSION: 3.14.1
