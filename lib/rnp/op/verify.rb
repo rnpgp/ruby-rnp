@@ -168,6 +168,21 @@ class Rnp
       Symenc.new(psymenc) unless psymenc.null?
     end
 
+    # Set the maximum number of decompressed bytes allowed during
+    # verification.
+    #
+    # The limit is summed across all compression layers and bounds the work
+    # a decompression bomb can force. The default is 16 GiB, and 0 disables
+    # the limit.
+    #
+    # @note This requires librnp 0.19.0 or newer.
+    #
+    # @param limit [Integer] the maximum number of decompressed bytes
+    # @return [void]
+    def output_limit=(limit)
+      Rnp.call_ffi(:rnp_op_verify_set_output_limit, @ptr, limit)
+    end
+
     # Check if all signatures are good.
     #
     # @return [Boolean] true if all signatures are valid and not expired.

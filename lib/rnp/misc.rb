@@ -235,6 +235,110 @@ class Rnp
     piters.read(:size_t)
   end
 
+  # Build the parameters of the human-readable entropy encoding. Nil and
+  # false fields select the library defaults.
+  #
+  # @api private
+  # @return [Array(LibRnp::EntropyEncodingParams, Array)] the parameters and
+  #   the character buffers that have to stay alive while the parameters are
+  #   in use
+  def self.entropy_encoding_params(alphabet: nil,
+                                   entropy_bits: 0,
+                                   group_size: 0,
+                                   disable_group_ids: false,
+                                   disable_checksum: false,
+                                   checksum_bits: 0,
+                                   checksum_id: nil,
+                                   separator: nil)
+    buffers = []
+    params = LibRnp::EntropyEncodingParams.new
+    params[:alphabet] = string_buffer(alphabet, buffers)
+    params[:entropy_bits] = entropy_bits
+    params[:group_size] = group_size
+    params[:disable_group_ids] = disable_group_ids
+    params[:disable_checksum] = disable_checksum
+    params[:checksum_bits] = checksum_bits
+    params[:checksum_id] = checksum_id ? checksum_id.ord : 0
+    params[:separator] = string_buffer(separator, buffers)
+    [params, buffers]
+  end
+
+  # @api private
+  def self.string_buffer(value, buffers)
+    return nil if value.nil?
+    buffer = FFI::MemoryPointer.from_string(value)
+    buffers << buffer
+    buffer
+  end
+
+  # Generate entropy and return it in the human-readable form of librnp
+  # 0.19.0.
+  #
+  # The first string of the result is the structured form with groups and
+  # a checksum, suitable for display to a human. The second is the flat
+  # form, suitable as a passphrase.
+  #
+  # @param alphabet [String] the alphabet of the entropy characters
+  # @param entropy_bits [Integer] the number of entropy bits (0 = 256)
+  # @param group_size [Integer] the characters per group (0 = 4)
+  # @param disable_group_ids [Boolean] omit the group identifiers
+  # @param disable_checksum [Boolean] omit the checksum line
+  # @param checksum_bits [Integer] the number of checksum bits (0 = 16)
+  # @param checksum_id [String] the identifier of the checksum line
+  # @param separator [String] the separator between groups
+  # @return [Array<String, String>] the structured and the flat form
+  def entropy_encode_human_readable(**options)
+    params, _buffers = Rnp.entropy_encoding_params(**options)
+    pstructured = FFI::MemoryPointer.new(:pointer)
+    pflat = FFI::MemoryPointer.new(:pointer)
+    structured = nil
+    flat = nil
+    begin
+      Rnp.call_ffi(:rnp_entropy_encode_human_readable,
+                   @ptr, params, pstructured, pflat)
+      structured = pstructured.read_pointer
+      flat = pflat.read_pointer
+      [
+        structured.null? ? nil : structured.read_string,
+        flat.null? ? nil : flat.read_string
+      ]
+    ensure
+      LibRnp.rnp_buffer_destroy(structured)
+      LibRnp.rnp_buffer_destroy(flat)
+    end
+  end
+
+  # Decode a structured human-readable entropy string and return the flat
+  # passphrase form. The checksum is validated.
+  #
+  # @param structured [String] the structured form
+  # @param options (see #entropy_encode_human_readable)
+  # @return [String]
+  def self.entropy_decode_human_readable(structured, **options)
+    params, _buffers = entropy_encoding_params(**options)
+    pflat = FFI::MemoryPointer.new(:pointer)
+    flat = nil
+    begin
+      Rnp.call_ffi(:rnp_entropy_decode_human_readable, structured, params, pflat)
+      flat = pflat.read_pointer
+      flat.null? ? nil : flat.read_string
+    ensure
+      LibRnp.rnp_buffer_destroy(flat)
+    end
+  end
+
+  # Validate the checksum of a structured human-readable entropy string
+  # without extracting the flat form.
+  #
+  # @param structured [String] the structured form
+  # @param options (see #entropy_encode_human_readable)
+  # @return [Boolean]
+  def self.entropy_encoding_validate(structured, **options)
+    params, _buffers = entropy_encoding_params(**options)
+    Rnp.call_ffi(:rnp_entropy_encoding_validate, structured, params)
+    true
+  end
+
   # Enable debugging
   #
   # @param file [String] the file to enable debugging for (or nil for all)
