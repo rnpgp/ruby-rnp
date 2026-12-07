@@ -136,6 +136,21 @@ describe Rnp.instance_method(:symmetric_encrypt) do
       expect(decrypted).to eql plaintext
     end
 
+    it 'encrypts and decrypts with GCM' do
+      encrypted = rnp.symmetric_encrypt(passwords: 'test123',
+                                        input: Rnp::Input.from_string(plaintext),
+                                        aead: 'GCM')
+      # AEAD algorithm 3 is GCM
+      packets = Rnp.parse(input: Rnp::Input.from_string(encrypted))
+      expect(packets[0]['aead algorithm']).to eql 3
+      expect(packets[1]['header']['tag.str']).to eql 'AEAD Encrypted Data Packet'
+      expect(packets[1]['aead algorithm']).to eql 3
+
+      rnp.password_provider = 'test123'
+      decrypted = rnp.decrypt(input: Rnp::Input.from_string(encrypted))
+      expect(decrypted).to eql plaintext
+    end
+
     it 'raises an error with no password' do
       encrypted = rnp.symmetric_encrypt(passwords: 'test123', input: Rnp::Input.from_string(plaintext))
       expect do
