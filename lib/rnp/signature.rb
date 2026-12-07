@@ -137,7 +137,7 @@ class Rnp
     #
     # @return [String] empty if not present in the signature
     def revoker
-      string_property(:rnp_signature_get_revoker)
+      string_property(:rnp_signature_get_revoker) || ''
     end
 
     # The revocation reason data stored in the signature.
