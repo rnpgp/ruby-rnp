@@ -51,7 +51,7 @@ jobs:
           echo "matrix=[ '${{ github.event.client_payload.tag }}' ]" >> $GITHUB_OUTPUT
           echo "coverage=${{ github.event.client_payload.tag }}" >> $GITHUB_OUTPUT
         else
-          echo "matrix=[ 'v0.17.1', 'v0.18.1', '' ]" >> $GITHUB_OUTPUT
+          echo "matrix=[ 'v0.18.1', 'v0.19.0-rc.1', '' ]" >> $GITHUB_OUTPUT
           echo "coverage=$(git remote show https://github.com/rnpgp/rnp | grep HEAD | cut -d' ' -f5)" >> $GITHUB_OUTPUT
         fi
 
