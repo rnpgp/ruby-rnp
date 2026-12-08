@@ -189,3 +189,5 @@ jobs:
     - name: Publish to rubygems.org
       run: |
         for gem in pkg/*.gem; do gem push -V $gem; done
+
+# ci: touched to refresh GitHub stored workflow metadata
