@@ -1,5 +1,14 @@
 == Changelog
 
+=== 1.2.0 [08-12-2026]
+* Track librnp 0.19.0-rc.1; CI tests against v0.18.1,
+  v0.19.0-rc.1 and the rnp main branch
+* Attach the remaining librnp FFI functions and add the
+  security profile, key certification, verification and
+  signature introspection, key lifecycle, user-ID, and
+  I/O stream completeness APIs
+* Expose operation metadata and message introspection
+
 === 1.1.0 [19-07-2026]
 * Support librnp 0.17.x/0.18.x; CI tests against v0.18.1
   (CVE-2025-13470) and the rnp main branch
