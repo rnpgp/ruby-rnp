@@ -37,3 +37,7 @@ Or install it yourself as:
 ----
 gem install rnp
 ----
+
+## Release compatibility
+
+Release 1.2.0 tracks librnp 0.19.0-rc.1 (post-quantum algorithms included).
