@@ -137,7 +137,9 @@ class Rnp
     #
     # @return [String] empty if not present in the signature
     def revoker
-      string_property(:rnp_signature_get_revoker)
+      # librnp 0.19 signals "not present" with a NULL pointer where 0.18
+      # returned an empty string; normalize to the documented contract.
+      string_property(:rnp_signature_get_revoker).to_s
     end
 
     # The revocation reason data stored in the signature.
