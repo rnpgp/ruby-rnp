@@ -24,6 +24,9 @@
 
 name: test-and-release
 
+# Releases are published by pushing a v* tag; the gem is published
+# via RubyGems OIDC trusted publishing.
+
 on:
   pull_request:
   push:
