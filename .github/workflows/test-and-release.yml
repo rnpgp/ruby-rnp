@@ -77,7 +77,7 @@ jobs:
       if: matrix.os == 'ubuntu-latest'
 #     build-essential is preinstalled on GHA; libbz2-dev/zlib1g-dev are not on ubuntu-24.04
       run: |
-        sudo apt-get install cmake libbotan-2-dev libjson-c-dev libbz2-dev zlib1g-dev
+        sudo apt-get install cmake libbotan-3-dev libjson-c-dev libbz2-dev zlib1g-dev
         echo LD_LIBRARY_PATH="/usr/local/lib:$LD_LIBRARY_PATH" >> $GITHUB_ENV
 
     - name: Install packages MacOS
@@ -94,9 +94,9 @@ jobs:
         ref: ${{ matrix.rnp }}
 
     - name: Configure rnp
-      # Homebrew's botan is Botan 3, which requires CRYPTO_BACKEND=botan3
-      # (supported by rnp >= 0.17.1).
-      run:  cmake -B rnp/build -DBUILD_TESTING=OFF -DENABLE_DOC=OFF -DBUILD_SHARED_LIBS=ON ${{ matrix.os == 'macos-latest' && '-DCRYPTO_BACKEND=botan3' || '' }} rnp
+      # Both runners install Botan 3 (Homebrew, libbotan-3-dev), which
+      # requires CRYPTO_BACKEND=botan3 (supported by rnp >= 0.17.1).
+      run:  cmake -B rnp/build -DBUILD_TESTING=OFF -DENABLE_DOC=OFF -DBUILD_SHARED_LIBS=ON -DCRYPTO_BACKEND=botan3 rnp
 
     - name: Build rnp
       run:  cmake --build rnp/build
@@ -136,7 +136,7 @@ jobs:
     steps:
     - name: Install packages Ubuntu
 #     build-essential is preinstalled on GHA; libbz2-dev/zlib1g-dev are not on ubuntu-24.04
-      run: sudo apt-get install cmake libbotan-2-dev libjson-c-dev libbz2-dev zlib1g-dev
+      run: sudo apt-get install cmake libbotan-3-dev libjson-c-dev libbz2-dev zlib1g-dev
 
     - name: Checkout rnp
       uses: actions/checkout@v4
@@ -147,7 +147,8 @@ jobs:
         submodules: true
 
     - name: Configure rnp
-      run:  cmake -B rnp/build -DBUILD_TESTING=OFF -DENABLE_DOC=OFF -DBUILD_SHARED_LIBS=ON rnp
+#     libbotan-3-dev is Botan 3: requires the 'botan3' backend (rnp >= 0.17.1)
+      run:  cmake -B rnp/build -DBUILD_TESTING=OFF -DENABLE_DOC=OFF -DBUILD_SHARED_LIBS=ON -DCRYPTO_BACKEND=botan3 rnp
 
     - name: Build rnp
       run:  cmake --build rnp/build
