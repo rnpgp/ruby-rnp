@@ -79,6 +79,10 @@ jobs:
       run: |
         sudo apt-get install cmake libbotan-3-dev libjson-c-dev libbz2-dev zlib1g-dev
         echo LD_LIBRARY_PATH="/usr/local/lib:$LD_LIBRARY_PATH" >> $GITHUB_ENV
+#     ruby 3.2.11's headers expect HAVE_STDBOOL_H from each gem's extconf,
+#     which older native gems (jaro_winkler via rubocop 0.75) do not provide;
+#     force the header into every native build
+        echo "BUNDLE_BUILD__ALL=--with-cflags=-include stdbool.h" >> $GITHUB_ENV
 
     - name: Install packages MacOS
       if: matrix.os == 'macos-latest'
