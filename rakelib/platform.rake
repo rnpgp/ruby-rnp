@@ -8,6 +8,10 @@ require "rake/clean"
 require "rubygems/package_task"
 
 def libname
+  # Cross builds (rake-compiler-dock) run rake under a non-target ruby,
+  # where RbConfig reports the build host's OS; the workflow overrides the
+  # library name explicitly for those.
+  return ENV["RNP_LIBNAME"] if ENV["RNP_LIBNAME"]
   case RbConfig::CONFIG["host_os"]
   when /mswin|windows/i
     "librnp.dll"
@@ -74,6 +78,31 @@ task "platform:native" => [:compile] do
 
   task = Gem::PackageTask.new(spec)
   task.define
+end
+
+# Build a precompiled (binary) gem for an explicit platform, without a
+# local compile step. Used by the rake-compiler-dock workflow
+# (.github/workflows/precompiled-gems.yml), which produces the vendored
+# librnp binary at lib/rnp/ffi/#{libname} beforehand.
+desc "Define the gem task to build a precompiled gem for RNP_GEM_PLATFORM"
+task "platform:precompiled" do
+  platform_name = ENV.fetch("RNP_GEM_PLATFORM") do
+    raise "Set RNP_GEM_PLATFORM (e.g. x86_64-linux, arm64-darwin, x64-mingw-ucrt)"
+  end
+  platform = Gem::Platform.new(platform_name)
+  platform.version = nil
+  spec = Gem::Specification::load("rnp.gemspec").dup
+  spec.platform = platform
+  spec.files += ["lib/rnp/ffi/#{libname}"]
+  spec.extensions = []
+
+  task = Gem::PackageTask.new(spec)
+  task.define
+end
+
+desc "Build precompiled gem for RNP_GEM_PLATFORM (vendor librnp first)"
+task "gem:precompiled" do
+  sh "rake platform:precompiled gem"
 end
 
 desc "Git clone rnp native library"
