@@ -63,7 +63,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ 'ubuntu-latest', 'macos-latest' ]
+        os: [ 'ubuntu-latest', 'macos-latest', 'windows-latest' ]
         ruby: [ '3.1', '3.2', '3.3', '3.4', 'head' ]
         rnp: ${{ fromJson(needs.prepare.outputs.matrix) }}
         env: [ { COVERAGE: false } ]
@@ -92,6 +92,13 @@ jobs:
 #     Already installed on GHA: cmake make
       run: brew install botan json-c
 
+    - name: Install packages Windows
+      if: matrix.os == 'windows-latest'
+      # No Homebrew formula for Botan on Windows; mirror the py-rnp wheels
+      # pipeline and take Botan/json-c from the runner's preinstalled vcpkg.
+      shell: pwsh
+      run: vcpkg install botan json-c bzip2 zlib --triplet x64-windows
+
     - name: Checkout rnp
       uses: actions/checkout@v4
       with:
@@ -101,15 +108,48 @@ jobs:
         ref: ${{ matrix.rnp }}
 
     - name: Configure rnp
+      if: matrix.os != 'windows-latest'
       # Both runners install Botan 3 (Homebrew, libbotan-3-dev), which
       # requires CRYPTO_BACKEND=botan3 (supported by rnp >= 0.17.1).
       run:  cmake -B rnp/build -DBUILD_TESTING=OFF -DENABLE_DOC=OFF -DBUILD_SHARED_LIBS=ON -DCRYPTO_BACKEND=botan3 rnp
 
+    - name: Configure rnp (Windows)
+      if: matrix.os == 'windows-latest'
+      # CRYPTO_BACKEND=botan3 (supported by rnp >= 0.17.1), same as the
+      # vcpkg Botan 3 installed above.
+      shell: pwsh
+      run: >
+        cmake -B rnp/build
+        "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
+        -DVCPKG_TARGET_TRIPLET=x64-windows
+        -DBUILD_TESTING=OFF -DENABLE_DOC=OFF -DBUILD_SHARED_LIBS=ON
+        -DCRYPTO_BACKEND=botan3
+        rnp
+
     - name: Build rnp
+      if: matrix.os != 'windows-latest'
       run:  cmake --build rnp/build
 
+    - name: Build rnp (Windows)
+      if: matrix.os == 'windows-latest'
+      shell: pwsh
+      run: cmake --build rnp/build --config Release
+
     - name: Install rnp
+      if: matrix.os != 'windows-latest'
       run:  sudo cmake --install rnp/build
+
+    - name: Install rnp (Windows)
+      # No sudo on Windows; install to a prefix on PATH instead. The ffi
+      # loader (lib/rnp/ffi/librnp.rb, ffi_lib "rnp-0"/"rnp") resolves the
+      # DLL through the DLL search path, so both the librnp install bin/
+      # and the vcpkg runtime bin/ (botan, json-c DLLs) go on PATH.
+      if: matrix.os == 'windows-latest'
+      shell: pwsh
+      run: |
+        cmake --install rnp/build --prefix "$env:RUNNER_TEMP\librnp"
+        Add-Content $env:GITHUB_PATH "$env:RUNNER_TEMP\librnp\bin"
+        Add-Content $env:GITHUB_PATH "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows\bin"
 
     - name: Checkout ruby-rnp
       uses: actions/checkout@v4
