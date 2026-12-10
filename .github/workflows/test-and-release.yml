@@ -180,14 +180,17 @@ jobs:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: gh release create "$GITHUB_REF_NAME" pkg/*.gem --generate-notes
 
-    # Exchange the job's OIDC token (id-token: write) for a short-lived
-    # RubyGems API key; publishes via the gem's trusted publisher
-    # (rnpgp/ruby-rnp @ test-and-release.yml) on rubygems.org.
-    - name: Configure RubyGems credentials (trusted publishing)
-      uses: rubygems/configure-rubygems-credentials@dc5a8d8553e6ee01fc26761a49e99e733d17954a # v2.1.0
-
-    - name: Publish to rubygems.org
-      run: |
-        for gem in pkg/*.gem; do gem push -V $gem; done
+    # MAINTAINER NOTE (one-time): rubygems.org trusted publishing must be
+    # enabled for the "rnp" gem before this step can succeed
+    # (rubygems.org -> gem "rnp" -> Settings -> Trusted publishing, with
+    # rnpgp/ruby-rnp @ .github/workflows/test-and-release.yml). The OIDC
+    # exchange requires `id-token: write`, granted at the job level above.
+    # See https://guides.rubygems.org/trusted-publishing/
+    #
+    # release-gem exchanges the job's OIDC token (id-token: write) for a
+    # short-lived RubyGems API key, builds the gem and pushes it with a
+    # provenance attestation; no long-lived token is involved.
+    - name: Publish to rubygems.org (OIDC trusted publishing)
+      uses: rubygems/release-gem@v1.5.0
 
 # ci: touched to refresh GitHub stored workflow metadata

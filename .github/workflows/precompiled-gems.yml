@@ -1,0 +1,106 @@
+name: precompiled-gems
+
+# DRAFT (rnpgp/ruby-rnp#103 stage 3): build precompiled native gems with
+# rake-compiler-dock and attach them to releases.
+#
+# GATED BEHIND workflow_dispatch UNTIL VALIDATED - do NOT add tag/release
+# triggers before a full validation pass of the per-platform jobs:
+# - x86_64-linux: the rake `compile` task drives librnp's ci-* scripts
+#   (build botan/json-c from source, then librnp) inside the dock image;
+#   the scripts target several distros but have not been proven inside
+#   rake-compiler-dock's CentOS-based image.
+# - x64-mingw-ucrt: cross-building librnp.dll via the ci-* scripts is the
+#   least-proven leg; if it fails, fall back to building librnp with the
+#   vcpkg mingw triplet and dropping rnp.dll into lib/rnp/ffi/ before
+#   running `gem:precompiled`.
+# - arm64-darwin: built natively on a macOS runner instead of the dock
+#   darwin image (osxcross botan builds are unvalidated); swap to
+#   `rake-compiler-dock --platform arm64-darwin` once proven.
+#
+# Success criteria for validation: each gem installs and passes the spec
+# suite on its target platform with no system librnp present.
+
+on:
+  workflow_dispatch:
+    inputs:
+      rnp_ref:
+        description: 'librnp git ref to vendor (tag, branch or SHA)'
+        required: false
+        default: 'main'
+      release_tag:
+        description: 'Existing v* release to attach the gems to (empty = artifacts only)'
+        required: false
+        default: ''
+
+concurrency:
+  group: '${{ github.workflow }}-${{ github.ref_name }}'
+  cancel-in-progress: false
+
+jobs:
+  native-gem:
+    name: precompiled gem (${{ matrix.platform }})
+    runs-on: ${{ matrix.runs-on }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - platform: x86_64-linux
+          runs-on: ubuntu-latest
+        - platform: arm64-darwin
+          runs-on: macos-15
+        - platform: x64-mingw-ucrt
+          runs-on: ubuntu-latest
+    env:
+      RNP_VERSION: ${{ inputs.rnp_ref }}
+      RNP_GEM_PLATFORM: ${{ matrix.platform }}
+      RNP_LIBNAME: ${{ matrix.platform == 'x64-mingw-ucrt' && 'librnp.dll' || matrix.platform == 'arm64-darwin' && 'librnp.dylib' || 'librnp.so' }}
+    steps:
+    - name: Checkout ruby-rnp
+      uses: actions/checkout@v4
+
+    - name: Build librnp and the precompiled gem (rake-compiler-dock)
+      if: matrix.platform == 'x86_64-linux'
+      run: |
+        gem install rake-compiler-dock --no-document
+        rake-compiler-dock bash -c 'bundle install && bundle exec rake compile gem:precompiled'
+
+    - name: Build librnp and the precompiled gem (rake-compiler-dock, mingw)
+      if: matrix.platform == 'x64-mingw-ucrt'
+      run: |
+        gem install rake-compiler-dock --no-document
+        rake-compiler-dock --platform x64-mingw-ucrt bash -c 'bundle install && bundle exec rake compile gem:precompiled'
+
+    - name: Build librnp and the precompiled gem (native macOS)
+      # arm64-darwin builds natively on the runner: the dock darwin image
+      # would cross-build botan via osxcross, which is unvalidated here.
+      if: matrix.platform == 'arm64-darwin'
+      run: |
+        bundle install
+        bundle exec rake compile gem:precompiled
+
+    - name: Upload gem artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: gem-${{ matrix.platform }}
+        path: pkg/*.gem
+        if-no-files-found: error
+        retention-days: 7
+
+  release:
+    needs: native-gem
+    if: inputs.release_tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - name: Download gem artifacts
+      uses: actions/download-artifact@v4
+      with:
+        pattern: 'gem-*'
+        path: pkg
+        merge-multiple: true
+
+    - name: Attach gems to GitHub release
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: gh release upload "${{ inputs.release_tag }}" pkg/*.gem --clobber --repo "$GITHUB_REPOSITORY"

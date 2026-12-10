@@ -1,0 +1,54 @@
+name: lint
+
+# Rubocop gate (rnpgp/ruby-rnp#103 stage 2), run in todo-ratchet mode:
+# pre-existing offenses live in .rubocop_todo.yml (generated with rubocop
+# 1.93.0 / rubocop-rspec 3.11.0), which only ever shrinks. The first step
+# fails on offenses not covered by the todo file; the second fails when
+# the regenerated todo file would cover MORE offenses than committed,
+# i.e. when new offenses were introduced.
+
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: '${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}'
+  cancel-in-progress: true
+
+jobs:
+  rubocop:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout ruby-rnp
+      uses: actions/checkout@v4
+
+    - uses: ruby/setup-ruby@v1
+      with:
+        ruby-version: '3.4'
+
+    # Installed standalone (not via the Gemfile) so the lint toolchain
+    # stays decoupled from the gem's development dependencies and
+    # Gemfile.lock.
+    - name: Install rubocop
+      run: gem install rubocop:1.93.0 rubocop-rspec:3.11.0 --no-document
+
+    - name: Run rubocop
+      run: rubocop --format progress
+
+    - name: Check the todo ratchet
+      run: |
+        set -euo pipefail
+        baseline_total=$(grep '^# Offense count: ' .rubocop_todo.yml | awk '{ s += $4 } END { print s + 0 }')
+        rubocop --regenerate-todo --exclude-limit 50 --no-auto-gen-timestamp --format quiet > /dev/null
+        current_total=$(grep '^# Offense count: ' .rubocop_todo.yml | awk '{ s += $4 } END { print s + 0 }')
+        git checkout -- .rubocop_todo.yml
+        echo "committed todo offenses: ${baseline_total}; current: ${current_total}"
+        if [ "${current_total}" -gt "${baseline_total}" ]; then
+          echo "::error::New rubocop offenses detected (${baseline_total} -> ${current_total}); fix them instead of extending .rubocop_todo.yml"
+          exit 1
+        fi
+        if [ "${current_total}" -lt "${baseline_total}" ]; then
+          echo "::notice::Offense count dropped (${baseline_total} -> ${current_total}); regenerate .rubocop_todo.yml to tighten the ratchet"
+        fi
