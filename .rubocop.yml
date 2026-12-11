@@ -1,8 +1,40 @@
-inherit_from:
-  - https://raw.githubusercontent.com/riboseinc/oss-guides/master/ci/rubocop.yml
+# rnp rubocop configuration (rnpgp/ruby-rnp#103 stage 2).
+#
+# Previously this inherited the org style from
+# riboseinc/oss-guides (ci/rubocop.yml) over the network; it is now
+# self-contained and versioned here so that the ratchet (see
+# .github/workflows/lint.yml and .rubocop_todo.yml) is reproducible.
+#
+# Ratchet mode: pre-existing offenses live in .rubocop_todo.yml, which
+# only ever shrinks; the lint workflow fails on new offenses and reminds
+# when the todo file can be tightened.
 
-# local repo-specific modifications
-# ...
+inherit_from: .rubocop_todo.yml
+
+plugins:
+  - rubocop-rspec
 
 AllCops:
   TargetRubyVersion: 2.7
+  NewCops: enable
+  SuggestExtensions: false
+
+Layout/LineLength:
+  Max: 120
+
+Metrics/AbcSize:
+  Max: 30
+
+Metrics/BlockLength:
+  # rspec describe blocks and gem packaging blocks are naturally long
+  Exclude:
+    - 'spec/**/*'
+    - '*.gemspec'
+    - 'rakelib/*.rake'
+
+Metrics/MethodLength:
+  Max: 20
+
+Style/Documentation:
+  # the binding modules are documented via yard comments in the source
+  Enabled: false
