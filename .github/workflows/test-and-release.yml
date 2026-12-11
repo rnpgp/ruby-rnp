@@ -80,6 +80,7 @@ jobs:
       if: matrix.os == 'ubuntu-latest'
 #     build-essential is preinstalled on GHA; libbz2-dev/zlib1g-dev are not on ubuntu-24.04
       run: |
+        sudo apt-get update
         sudo apt-get install cmake libbotan-3-dev libjson-c-dev libbz2-dev zlib1g-dev
         echo LD_LIBRARY_PATH="/usr/local/lib:$LD_LIBRARY_PATH" >> $GITHUB_ENV
         # ruby 3.2.11's headers expect HAVE_STDBOOL_H from each gem's extconf,
@@ -96,8 +97,11 @@ jobs:
       if: matrix.os == 'windows-latest'
       # No Homebrew formula for Botan on Windows; mirror the py-rnp wheels
       # pipeline and take Botan/json-c from the runner's preinstalled vcpkg.
+      # getopt and dirent are required by the rnp/rnpkeys CLI targets on
+      # MSVC (GETOPT_LIBRARY/DIRENT_INCLUDE_DIR), the same set rnp's own
+      # windows-native CI installs.
       shell: pwsh
-      run: vcpkg install botan json-c bzip2 zlib --triplet x64-windows
+      run: vcpkg install botan json-c bzip2 zlib getopt dirent --triplet x64-windows
 
     - name: Checkout rnp
       uses: actions/checkout@v4
@@ -183,7 +187,9 @@ jobs:
     steps:
     - name: Install packages Ubuntu
 #     build-essential is preinstalled on GHA; libbz2-dev/zlib1g-dev are not on ubuntu-24.04
-      run: sudo apt-get install cmake libbotan-3-dev libjson-c-dev libbz2-dev zlib1g-dev
+      run: |
+        sudo apt-get update
+        sudo apt-get install cmake libbotan-3-dev libjson-c-dev libbz2-dev zlib1g-dev
 
     - name: Checkout rnp
       uses: actions/checkout@v4
