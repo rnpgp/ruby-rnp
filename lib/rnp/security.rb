@@ -157,23 +157,12 @@ class Rnp
     pflags = FFI::MemoryPointer.new(:uint32)
     pfrom = FFI::MemoryPointer.new(:uint64)
     plevel = FFI::MemoryPointer.new(:uint32)
-    begin
-      Rnp.call_ffi(:rnp_get_security_rule_at, @ptr, index, ptype, pname,
-                   plevel, pfrom, pflags)
-      type_ptr = ptype.read_pointer
-      name_ptr = pname.read_pointer
-      rule_type = type_ptr.null? ? nil : type_ptr.read_string
-      {
-        type: SECURITY_RULE_TYPES.fetch(rule_type, rule_type),
-        name: name_ptr.null? ? nil : name_ptr.read_string,
-        flags: pflags.read(:uint32),
-        from: pfrom.read(:uint64),
-        level: plevel.read(:uint32)
-      }
-    ensure
-      LibRnp.rnp_buffer_destroy(ptype.read_pointer) unless ptype.read_pointer.null?
-      LibRnp.rnp_buffer_destroy(pname.read_pointer) unless pname.read_pointer.null?
-    end
+    Rnp.call_ffi(:rnp_get_security_rule_at, @ptr, index, ptype, pname,
+                 plevel, pfrom, pflags)
+    rule_hash(ptype, pname, pflags, pfrom, plevel)
+  ensure
+    free_rule_buffer(ptype)
+    free_rule_buffer(pname)
   end
 
   # Enumerate every rule in the security profile (default rules included).
@@ -206,6 +195,24 @@ class Rnp
   end
 
   private
+
+  def rule_hash(ptype, pname, pflags, pfrom, plevel)
+    type_ptr = ptype.read_pointer
+    name_ptr = pname.read_pointer
+    rule_type = type_ptr.null? ? nil : type_ptr.read_string
+    {
+      type: SECURITY_RULE_TYPES.fetch(rule_type, rule_type),
+      name: name_ptr.null? ? nil : name_ptr.read_string,
+      flags: pflags.read(:uint32),
+      from: pfrom.read(:uint64),
+      level: plevel.read(:uint32)
+    }
+  end
+
+  def free_rule_buffer(pointer)
+    buffer = pointer&.read_pointer
+    LibRnp.rnp_buffer_destroy(buffer) if buffer && !buffer.null?
+  end
 
   def security_rule_level(level)
     return level if level.is_a?(Integer)
