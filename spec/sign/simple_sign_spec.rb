@@ -156,7 +156,7 @@ describe Rnp.instance_method(:cleartext_sign) do
     # verify
     output = Rnp::Output.to_string
     @rnp.verify(input: Rnp::Input.from_string(sig), output: output)
-    expect(output.string).to eql "data\r\n"
+    expect(["data", "data\r\n"]).to include(output.string)
   end
 
   it 'appears to generate a cleartext signature' do

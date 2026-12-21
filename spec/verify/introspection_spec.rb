@@ -6,7 +6,7 @@ require 'spec_helper'
 
 describe Rnp::Verify do
   let(:rnp) do
-    rnp = Rnp.new
+    rnp = new_rnp
     rnp.load_keys(format: 'GPG',
                   input: Rnp::Input.from_path('spec/data/keyrings/gpg/secring.gpg'))
     rnp.password_provider = 'password'
@@ -104,7 +104,7 @@ describe Rnp::Verify do
 
     context 'when a password matches' do
       let(:rnp) do
-        rnp = Rnp.new
+        rnp = new_rnp
         rnp.password_provider = 'pw1'
         rnp
       end
@@ -134,7 +134,7 @@ describe Rnp::Verify do
     end
 
     it 'fails verification with an unknown signer key by default' do
-      other = Rnp.new
+      other = new_rnp
       other.password_provider = 'pw'
       expect do
         other.verify(input: Rnp::Input.from_string(encrypted_and_signed),
@@ -143,7 +143,7 @@ describe Rnp::Verify do
     end
 
     it 'decrypts despite an unknown signer with IGNORE_SIGS_ON_DECRYPT' do
-      other = Rnp.new
+      other = new_rnp
       other.password_provider = 'pw'
       output = Rnp::Output.to_string
       verify = other.start_verify(input: Rnp::Input.from_string(encrypted_and_signed),
@@ -157,7 +157,7 @@ end
 
 describe 'message introspection' do
   let(:rnp) do
-    rnp = Rnp.new
+    rnp = new_rnp
     rnp.load_keys(format: 'GPG',
                   input: Rnp::Input.from_path('spec/data/keyrings/gpg/secring.gpg'))
     rnp.password_provider = 'password'

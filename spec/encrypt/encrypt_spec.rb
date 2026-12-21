@@ -11,7 +11,7 @@ describe Rnp::Encrypt do
   let(:plaintext) { SecureRandom.hex(rand(1..(32_768 * 3))).freeze }
 
   it 'raises an error when adding a signer without a secret key' do
-    rnp = Rnp.new
+    rnp = new_rnp
     rnp.load_keys(format: 'GPG',
                   input: Rnp::Input.from_path('spec/data/keyrings/gpg/pubring.gpg'))
     enc = rnp.start_encrypt(input: Rnp::Input.from_string(plaintext),
@@ -24,7 +24,7 @@ describe Rnp::Encrypt do
   end
 
   it 'raises an error for a signer that is unable to sign' do
-    rnp = Rnp.new
+    rnp = new_rnp
     rnp.load_keys(format: 'GPG',
                   input: Rnp::Input.from_path('spec/data/keyrings/gpg/pubring.gpg'))
     enc = rnp.start_encrypt(input: Rnp::Input.from_string(plaintext),
@@ -38,7 +38,7 @@ describe Rnp::Encrypt do
   end
 
   it 'requests the correct key when adding a signer' do
-    rnp = Rnp.new
+    rnp = new_rnp
     rnp.load_keys(format: 'GPG',
                   input: Rnp::Input.from_path('spec/data/keyrings/gpg/pubring.gpg'))
     enc = rnp.start_encrypt(input: Rnp::Input.from_string(plaintext),
@@ -62,7 +62,7 @@ describe Rnp::Encrypt do
 
   context 'with public-key + symmetric + signing' do
     before do
-      rnp = Rnp.new
+      rnp = new_rnp
       rnp.load_keys(format: 'GPG',
                     input: Rnp::Input.from_path('spec/data/keyrings/gpg/pubring.gpg'))
       output = Rnp::Output.to_string
@@ -102,7 +102,7 @@ describe Rnp::Encrypt do
     end
 
     it 'can be decrypted with symmetric pass pass1' do
-      rnp = Rnp.new
+      rnp = new_rnp
       rnp.password_provider = lambda do |key, _reason|
         return nil if key
         return 'pass1'
@@ -111,7 +111,7 @@ describe Rnp::Encrypt do
     end
 
     it 'can be decrypted with symmetric pass pass2' do
-      rnp = Rnp.new
+      rnp = new_rnp
       rnp.password_provider = lambda do |key, _reason|
         return nil if key
         return 'pass2'
@@ -120,7 +120,7 @@ describe Rnp::Encrypt do
     end
 
     it 'raises an error when no password is provided' do
-      rnp = Rnp.new
+      rnp = new_rnp
       rnp.load_keys(format: 'GPG',
                     input: Rnp::Input.from_path('spec/data/keyrings/gpg/pubring.gpg'))
       rnp.password_provider = nil
@@ -130,7 +130,7 @@ describe Rnp::Encrypt do
     end
 
     it 'can be decrypted by user2' do
-      rnp = Rnp.new
+      rnp = new_rnp
       rnp.load_keys(format: 'GPG',
                     input: Rnp::Input.from_path('spec/data/keyrings/gpg/secring.gpg'))
       rnp.password_provider = lambda do |key, _reason|
@@ -148,7 +148,7 @@ end # expert encryption
 describe Rnp::Encrypt.instance_method(:flags=),
          skip: !LibRnp::HAVE_RNP_OP_ENCRYPT_SET_FLAGS do
   let(:rnp) do
-    rnp = Rnp.new
+    rnp = new_rnp
     rnp.load_keys(format: 'GPG',
                   input: Rnp::Input.from_path('spec/data/keyrings/gpg/secring.gpg'))
     rnp.password_provider = 'password'
@@ -194,7 +194,7 @@ end
 
 describe 'encrypt file metadata' do
   let(:rnp) do
-    rnp = Rnp.new
+    rnp = new_rnp
     rnp.load_keys(format: 'GPG',
                   input: Rnp::Input.from_path('spec/data/keyrings/gpg/secring.gpg'))
     rnp.password_provider = 'password'

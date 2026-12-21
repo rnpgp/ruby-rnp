@@ -12,14 +12,14 @@ describe Rnp do
   end
 
   it 'responds to inspect' do
-    rnp = Rnp.new
+    rnp = new_rnp
     expect(rnp.class.instance_methods(false).include?(:inspect)).to be true
     expect(rnp.inspect.class).to eql String
     expect(rnp.inspect.length).to be >= 1
   end
 
   describe Rnp.instance_method(:public_key_count) do
-    let(:rnp) { Rnp.new }
+    let(:rnp) { new_rnp }
 
     it 'is 0 before loading any keys' do
       expect(rnp.public_key_count).to be 0
@@ -37,7 +37,7 @@ describe Rnp do
   end
 
   describe Rnp.instance_method(:secret_key_count) do
-    let(:rnp) { Rnp.new }
+    let(:rnp) { new_rnp }
 
     it 'is 0 before loading any keys' do
       expect(rnp.secret_key_count).to be 0
@@ -56,7 +56,7 @@ describe Rnp do
 
   describe Rnp.instance_method(:find_key) do
     let(:rnp) do
-      rnp = Rnp.new
+      rnp = new_rnp
       rnp.load_keys(format: 'GPG',
                     input: Rnp::Input.from_path('spec/data/keyrings/gpg/pubring.gpg'))
       rnp
@@ -89,7 +89,7 @@ describe Rnp do
 
   describe Rnp.instance_method(:load_keys) do
     it 'loads only public keys when specified' do
-      rnp = Rnp.new
+      rnp = new_rnp
       rnp.load_keys(format: 'GPG',
                     input: Rnp::Input.from_path('spec/data/keyrings/gpg/secring.gpg'),
                     public_keys: true, secret_keys: false)
@@ -97,7 +97,7 @@ describe Rnp do
     end
 
     it 'loads only secret keys when specified' do
-      rnp = Rnp.new
+      rnp = new_rnp
       rnp.load_keys(format: 'GPG',
                     input: Rnp::Input.from_path('spec/data/keyrings/gpg/pubring.gpg'),
                     public_keys: false, secret_keys: true)
@@ -105,7 +105,7 @@ describe Rnp do
     end
 
     it 'loads all keys when specified' do
-      rnp = Rnp.new
+      rnp = new_rnp
       # pub
       rnp.load_keys(format: 'GPG',
                     input: Rnp::Input.from_path('spec/data/keyrings/gpg/pubring.gpg'),
@@ -131,7 +131,7 @@ describe Rnp do
   describe Rnp.instance_method(:unload_keys),
            skip: !LibRnp::HAVE_RNP_UNLOAD_KEYS do
     let(:rnp) do
-      rnp = Rnp.new
+      rnp = new_rnp
       rnp.load_keys(
         format: "GPG",
         input: Rnp::Input.from_path("spec/data/keyrings/gpg/secring.gpg"),
@@ -174,7 +174,7 @@ describe Rnp do
 
   describe Rnp.instance_method(:save_keys) do
     it 'saves only public keys when specified' do
-      rnp = Rnp.new
+      rnp = new_rnp
       rnp.load_keys(format: 'GPG',
                     input: Rnp::Input.from_path('spec/data/keyrings/gpg/pubring.gpg'))
       rnp.load_keys(format: 'GPG',
@@ -185,7 +185,7 @@ describe Rnp do
                     output: output,
                     public_keys: true, secret_keys: false)
       saved = output.string
-      rnp = Rnp.new
+      rnp = new_rnp
       rnp.load_keys(format: 'GPG',
                     input: Rnp::Input.from_string(saved),
                     public_keys: true, secret_keys: true)
@@ -198,7 +198,7 @@ describe Rnp do
     end
 
     it 'saves only secret keys when specified' do
-      rnp = Rnp.new
+      rnp = new_rnp
       rnp.load_keys(format: 'GPG',
                     input: Rnp::Input.from_path('spec/data/keyrings/gpg/pubring.gpg'))
       rnp.load_keys(format: 'GPG',
@@ -209,7 +209,7 @@ describe Rnp do
                     output: output,
                     public_keys: false, secret_keys: true)
       saved = output.string
-      rnp = Rnp.new
+      rnp = new_rnp
       rnp.load_keys(format: 'GPG',
                     input: Rnp::Input.from_string(saved),
                     public_keys: true, secret_keys: true)
@@ -222,7 +222,7 @@ describe Rnp do
     end
 
     it 'saves all keys when specified' do
-      rnp = Rnp.new
+      rnp = new_rnp
       rnp.load_keys(format: 'GPG',
                     input: Rnp::Input.from_path('spec/data/keyrings/gpg/pubring.gpg'))
       rnp.load_keys(format: 'GPG',
@@ -233,7 +233,7 @@ describe Rnp do
                     output: output,
                     public_keys: true, secret_keys: true)
       saved = output.string
-      rnp = Rnp.new
+      rnp = new_rnp
       rnp.load_keys(format: 'GPG',
                     input: Rnp::Input.from_string(saved),
                     public_keys: true, secret_keys: true)
@@ -248,7 +248,7 @@ describe Rnp do
 
   describe Rnp.instance_method(:userids) do
     let(:rnp) do
-      rnp = Rnp.new
+      rnp = new_rnp
       rnp.load_keys(format: 'GPG',
                     input: Rnp::Input.from_path('spec/data/keyrings/gpg/pubring.gpg'))
       rnp
@@ -281,7 +281,7 @@ describe Rnp do
 
   describe Rnp.instance_method(:keyids) do
     let(:rnp) do
-      rnp = Rnp.new
+      rnp = new_rnp
       rnp.load_keys(format: 'GPG',
                     input: Rnp::Input.from_path('spec/data/keyrings/gpg/pubring.gpg'))
       rnp
@@ -316,7 +316,7 @@ describe Rnp do
 
   describe Rnp.instance_method(:fingerprints) do
     let(:rnp) do
-      rnp = Rnp.new
+      rnp = new_rnp
       rnp.load_keys(format: 'GPG',
                     input: Rnp::Input.from_path('spec/data/keyrings/gpg/pubring.gpg'))
       rnp
@@ -355,7 +355,7 @@ describe Rnp do
 
   describe Rnp.instance_method(:grips) do
     let(:rnp) do
-      rnp = Rnp.new
+      rnp = new_rnp
       rnp.load_keys(format: 'GPG',
                     input: Rnp::Input.from_path('spec/data/keyrings/gpg/pubring.gpg'))
       rnp
@@ -382,7 +382,7 @@ describe Rnp do
   describe Rnp.instance_method(:generate_key) do
     describe 'generating a lone primary' do
       before do
-        @rnp = Rnp.new
+        @rnp = new_rnp
         @generated = @rnp.generate_key(
           primary: {
             type: 'ECDSA',
@@ -431,7 +431,7 @@ end
 describe Rnp.instance_method(:request_password),
          skip: !LibRnp::HAVE_RNP_REQUEST_PASSWORD do
   let(:rnp) do
-    rnp = Rnp.new
+    rnp = new_rnp
     rnp.load_keys(format: 'GPG',
                   input: Rnp::Input.from_path('spec/data/keyrings/gpg/secring.gpg'))
     rnp
@@ -463,7 +463,7 @@ end
 
 describe 'operation input/output lifetime' do
   let(:rnp) do
-    rnp = Rnp.new
+    rnp = new_rnp
     rnp.load_keys(format: 'GPG',
                   input: Rnp::Input.from_path('spec/data/keyrings/gpg/secring.gpg'))
     rnp.password_provider = 'password'

@@ -6,7 +6,7 @@ require 'spec_helper'
 
 describe 'key lifecycle' do
   let(:rnp) do
-    rnp = Rnp.new
+    rnp = new_rnp
     rnp.load_keys(format: 'GPG',
                   input: Rnp::Input.from_path('spec/data/keyrings/gpg/secring.gpg'))
     rnp.password_provider = 'password'
@@ -119,7 +119,7 @@ describe 'key lifecycle' do
     it 'can be imported to revoke the key' do
       key = generate(rnp, 'rev-import')
       exported = key.export_revocation(armored: false)
-      other = Rnp.new
+      other = new_rnp
       other.load_keys(format: 'GPG',
                       input: Rnp::Input.from_string(key.export_public(armored: false)))
       other.import_signatures(input: Rnp::Input.from_string(exported))
