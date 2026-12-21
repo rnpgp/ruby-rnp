@@ -113,9 +113,7 @@ describe 'security profile' do
     it 'counts the rules in the default security profile' do
       count = rnp.security_rule_count
       expect(count).to be > 0
-      if LibRnp::HAVE_RNP_GET_SECURITY_RULE_AT
-        expect(rnp.security_rules.length).to eql count
-      end
+      expect(rnp.security_rules.length).to eql count if LibRnp::HAVE_RNP_GET_SECURITY_RULE_AT
     end
   end
 
@@ -123,11 +121,11 @@ describe 'security profile' do
            skip: !LibRnp::HAVE_RNP_GET_SECURITY_RULE_AT do
     it 'enumerates every rule and normalizes the type string' do
       rules = rnp.security_rules
+      types = ['hash algorithm', 'symmetric algorithm', 'public key algorithm']
       rules.each_with_index do |rule, index|
         expect(rnp.security_rule_at(index)).to eql rule
         expect(rule[:name]).to be_a(String)
-        expect(['hash algorithm', 'symmetric algorithm', 'public key algorithm'])
-          .to include(rule[:type])
+        expect(types).to include(rule[:type])
       end
     end
 
