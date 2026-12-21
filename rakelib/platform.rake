@@ -13,14 +13,14 @@ def libname
   # library name explicitly for those.
   return ENV["RNP_LIBNAME"] if ENV["RNP_LIBNAME"]
   case RbConfig::CONFIG["host_os"]
-  when /mswin|windows/i
+  when /mswin|mingw|cygwin|windows/i
     "librnp.dll"
   when /linux|arch/i
     "librnp.so"
   when /darwin/i
     "librnp.dylib"
   else
-    raise RuntimeError "Unsupported Host OS"
+    raise "Unsupported Host OS: #{RbConfig::CONFIG['host_os']}"
   end
 end
 
