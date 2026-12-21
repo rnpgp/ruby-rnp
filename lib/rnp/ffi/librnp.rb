@@ -134,6 +134,10 @@ module LibRnp
                                pointer], :uint32],
     rnp_remove_security_rule: [%i[pointer string string uint32 uint32 uint64
                                   pointer], :uint32],
+    rnp_get_security_rule_count: [%i[pointer pointer], :uint32],
+    rnp_get_security_rule_at: [%i[pointer size_t pointer pointer pointer pointer
+                                  pointer], :uint32],
+    rnp_is_fips_mode_enabled: [%i[pointer pointer], :uint32],
     rnp_set_timestamp: [%i[pointer uint64], :uint32],
     # crypto backend information
     rnp_backend_string: [%i[], :string],
@@ -660,6 +664,11 @@ module LibRnp
   RNP_SECURITY_OVERRIDE = (1 << 0)
   RNP_SECURITY_VERIFY_KEY = (1 << 1)
   RNP_SECURITY_VERIFY_DATA = (1 << 2)
+  RNP_SECURITY_SIGN_KEY = (1 << 3)
+  RNP_SECURITY_SIGN_DATA = (1 << 4)
+  RNP_SECURITY_ENCRYPT = (1 << 5)
+  RNP_SECURITY_DECRYPT = (1 << 6)
+  RNP_SECURITY_GENERATE_KEY = (1 << 7)
   RNP_SECURITY_REMOVE_ALL = (1 << 16)
 
   # encryption flags

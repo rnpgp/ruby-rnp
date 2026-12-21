@@ -41,6 +41,14 @@ describe 'security profile' do
   describe 'security rule allow/deny roundtrip',
            skip: !LibRnp::HAVE_RNP_ADD_SECURITY_RULE do
     let(:sha1_signature) do
+      begin
+        rnp.add_security_rule(type: 'hash algorithm', name: 'SHA1',
+                              level: :default, override: true,
+                              usage: :sign_data)
+      rescue Rnp::Error
+        # librnp builds without action flags reject the rule; they allow
+        # SHA1 signing by default
+      end
       rnp.detached_sign(input: Rnp::Input.from_string('data'),
                         signers: [rnp.find_key(userid: 'key0-uid1')],
                         hash: 'SHA1',
@@ -97,6 +105,61 @@ describe 'security profile' do
         rnp.add_security_rule(type: 'hash algorithm', name: 'SHA1',
                               level: :default, usage: :bogus)
       end.to raise_error(ArgumentError)
+    end
+  end
+
+  describe Rnp.instance_method(:security_rule_count),
+           skip: !LibRnp::HAVE_RNP_GET_SECURITY_RULE_COUNT do
+    it 'counts the rules in the default security profile' do
+      count = rnp.security_rule_count
+      expect(count).to be > 0
+      if LibRnp::HAVE_RNP_GET_SECURITY_RULE_AT
+        expect(rnp.security_rules.length).to eql count
+      end
+    end
+  end
+
+  describe Rnp.instance_method(:security_rule_at),
+           skip: !LibRnp::HAVE_RNP_GET_SECURITY_RULE_AT do
+    it 'enumerates every rule and normalizes the type string' do
+      rules = rnp.security_rules
+      rules.each_with_index do |rule, index|
+        expect(rnp.security_rule_at(index)).to eql rule
+        expect(rule[:name]).to be_a(String)
+        expect(['hash algorithm', 'symmetric algorithm', 'public key algorithm'])
+          .to include(rule[:type])
+      end
+    end
+
+    it 'finds the default insecure SHA1 hash rule' do
+      rule = rnp.security_rules.find do |candidate|
+        candidate[:type] == 'hash algorithm' && candidate[:name] == 'SHA1' &&
+          candidate[:level] == LibRnp::RNP_SECURITY_INSECURE
+      end
+      expect(rule).not_to be_nil
+    end
+
+    it 'raises for an out-of-range index' do
+      expect do
+        rnp.security_rule_at(rnp.security_rule_count)
+      end.to raise_error(Rnp::Error)
+    end
+  end
+
+  describe Rnp.instance_method(:fips_mode_enabled?),
+           skip: !LibRnp::HAVE_RNP_IS_FIPS_MODE_ENABLED do
+    it 'reports whether librnp was built with FIPS defaults' do
+      expect(rnp.fips_mode_enabled?).to be false
+    end
+  end
+
+  describe 'security rule action flags' do
+    it 'exposes the action flag constants' do
+      expect(LibRnp::RNP_SECURITY_SIGN_KEY).to eql(1 << 3)
+      expect(LibRnp::RNP_SECURITY_SIGN_DATA).to eql(1 << 4)
+      expect(LibRnp::RNP_SECURITY_ENCRYPT).to eql(1 << 5)
+      expect(LibRnp::RNP_SECURITY_DECRYPT).to eql(1 << 6)
+      expect(LibRnp::RNP_SECURITY_GENERATE_KEY).to eql(1 << 7)
     end
   end
 
