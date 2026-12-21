@@ -1,5 +1,9 @@
 == Changelog
 
+=== 1.2.1 [21-12-2026]
+* Expose security-rule enumeration, FIPS-mode query, and
+  action-aware security flags
+
 === 1.2.0 [08-12-2026]
 * Track librnp 0.19.0-rc.1; CI tests against v0.18.1,
   v0.19.0-rc.1 and the rnp main branch
