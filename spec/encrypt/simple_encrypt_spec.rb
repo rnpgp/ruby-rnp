@@ -9,7 +9,7 @@ require 'spec_helper'
 
 describe Rnp.instance_method(:encrypt) do
   before do
-    rnp = Rnp.new
+    rnp = new_rnp
     rnp.load_keys(format: 'GPG',
                   input: Rnp::Input.from_path('spec/data/keyrings/gpg/pubring.gpg'))
     rnp.load_keys(format: 'GPG',
@@ -29,7 +29,7 @@ describe Rnp.instance_method(:encrypt) do
   end
 
   it 'raises an error when not provided the key' do
-    rnp = Rnp.new
+    rnp = new_rnp
     decryptedf = Tempfile.new('ruby-rnp')
     expect {
       rnp.decrypt(input: Rnp::Input.from_path(@encryptedf.path), output: Rnp::Output.to_path(decryptedf.path))
@@ -37,7 +37,7 @@ describe Rnp.instance_method(:encrypt) do
   end
 
   it 'requests the correct key for decrypting' do
-    rnp = Rnp.new
+    rnp = new_rnp
     rnp.key_provider = lambda do |idtype, id, secret|
       expect(idtype).to eql 'keyid'
       expect(["1ED63EE56FADC34D", "8A05B89FAD5ADED1"]).to include(id)
@@ -52,7 +52,7 @@ describe Rnp.instance_method(:encrypt) do
   end
 
   it 'raises an error when not provided a password' do
-    rnp = Rnp.new
+    rnp = new_rnp
     rnp.load_keys(format: 'GPG',
                   input: Rnp::Input.from_path('spec/data/keyrings/gpg/secring.gpg'))
     decryptedf = Tempfile.new('ruby-rnp')
@@ -62,7 +62,7 @@ describe Rnp.instance_method(:encrypt) do
   end
 
   it 'decrypts to the original plaintext' do
-    rnp = Rnp.new
+    rnp = new_rnp
     rnp.load_keys(format: 'GPG',
                   input: Rnp::Input.from_path('spec/data/keyrings/gpg/secring.gpg'))
     rnp.password_provider = lambda do |key, reason|
@@ -89,7 +89,7 @@ describe Rnp.instance_method(:encrypt) do
   context "with AEAD",
           skip: !LibRnp::HAVE_RNP_DUMP_PACKETS_TO_JSON do
     before(:all) do
-      rnp = Rnp.new
+      rnp = new_rnp
       rnp.load_keys(
         format: "GPG",
         input: Rnp::Input.from_path("spec/data/keyrings/gpg/pubring.gpg"),
@@ -124,7 +124,7 @@ end # Rnp.encrypt
 
 describe Rnp.instance_method(:symmetric_encrypt) do
   let(:plaintext) { @plaintext = SecureRandom.hex(rand(1..(32_768 * 3))).freeze }
-  let(:rnp) { Rnp.new }
+  let(:rnp) { new_rnp }
 
   context 'with a single password' do
     it 'encrypts and decrypts' do
@@ -155,7 +155,7 @@ end # Rnp.symmetric_encrypt
 
 describe Rnp.instance_method(:encrypt_and_sign) do
   before do
-    rnp = Rnp.new
+    rnp = new_rnp
     rnp.load_keys(
       format: "GPG",
       input: Rnp::Input.from_path("spec/data/keyrings/gpg/pubring.gpg"),
@@ -185,7 +185,7 @@ describe Rnp.instance_method(:encrypt_and_sign) do
   end
 
   it "raises an error when not provided the key" do
-    rnp = Rnp.new
+    rnp = new_rnp
     decryptedf = Tempfile.new("ruby-rnp")
     expect do
       rnp.decrypt(
@@ -196,7 +196,7 @@ describe Rnp.instance_method(:encrypt_and_sign) do
   end
 
   it "requests the correct key for decrypting" do
-    rnp = Rnp.new
+    rnp = new_rnp
     rnp.key_provider = lambda do |idtype, id, secret|
       expect(idtype).to eql "keyid"
       expect(["1ED63EE56FADC34D", "8A05B89FAD5ADED1"]).to include(id)
@@ -216,7 +216,7 @@ describe Rnp.instance_method(:encrypt_and_sign) do
   end
 
   it "raises an error when not provided a password" do
-    rnp = Rnp.new
+    rnp = new_rnp
     rnp.load_keys(
       format: "GPG",
       input: Rnp::Input.from_path("spec/data/keyrings/gpg/secring.gpg"),
@@ -231,7 +231,7 @@ describe Rnp.instance_method(:encrypt_and_sign) do
   end
 
   it "decrypts to the original plaintext" do
-    rnp = Rnp.new
+    rnp = new_rnp
     rnp.load_keys(
       format: "GPG",
       input: Rnp::Input.from_path("spec/data/keyrings/gpg/secring.gpg"),
@@ -251,7 +251,7 @@ describe Rnp.instance_method(:encrypt_and_sign) do
   end
 
   it "has a valid signature" do
-    rnp = Rnp.new
+    rnp = new_rnp
     rnp.load_keys(
       format: "GPG",
       input: Rnp::Input.from_path("spec/data/keyrings/gpg/secring.gpg"),

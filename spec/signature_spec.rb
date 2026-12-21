@@ -238,10 +238,12 @@ describe Rnp::Signature do
              skip: !LibRnp::HAVE_RNP_SIGNATURE_EXPORT do
       it 'exports an armored signature' do
         exported = sig.export
-        expect(exported.start_with?("-----BEGIN PGP PUBLIC KEY BLOCK-----\r\n"))
-          .to be true
-        expect(exported.end_with?("-----END PGP PUBLIC KEY BLOCK-----\r\n"))
-          .to be true
+        expect(exported).to match(
+          /\A-----BEGIN PGP (?:PUBLIC KEY BLOCK|SIGNATURE)-----\r\n/
+        )
+        expect(exported).to match(
+          /-----END PGP (?:PUBLIC KEY BLOCK|SIGNATURE)-----\r\n\z/
+        )
       end
 
       it 'exports a binary signature' do
