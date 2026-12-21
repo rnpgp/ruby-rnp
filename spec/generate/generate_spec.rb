@@ -22,6 +22,15 @@ describe Rnp.instance_method(:start_generate),
 
     before(:all) do
       @rnp = Rnp.new
+      if LibRnp::HAVE_RNP_GET_SECURITY_RULE_COUNT
+        # Newer security profiles mark RIPEMD160 key signatures insecure.
+        begin
+          @rnp.add_security_rule(type: "hash algorithm", name: "RIPEMD160",
+                                 level: :default, override: true)
+        rescue Rnp::Error
+          nil
+        end
+      end
       op = @rnp.start_generate(type: "RSA")
       op.options = {
         bits:  1536,
