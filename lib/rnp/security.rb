@@ -16,6 +16,27 @@ class Rnp
     default: LibRnp::RNP_SECURITY_DEFAULT
   }.freeze
 
+  # Short rule-table type strings mapped to the feature type strings
+  # accepted by {#add_security_rule}.
+  SECURITY_RULE_TYPES = {
+    'hash' => 'hash algorithm',
+    'symmetric' => 'symmetric algorithm',
+    'public-key' => 'public key algorithm'
+  }.freeze
+
+  # Security rule usage symbols mapped to the corresponding action flag.
+  SECURITY_RULE_USAGE = {
+    key: LibRnp::RNP_SECURITY_VERIFY_KEY,
+    verify_key: LibRnp::RNP_SECURITY_VERIFY_KEY,
+    data: LibRnp::RNP_SECURITY_VERIFY_DATA,
+    verify_data: LibRnp::RNP_SECURITY_VERIFY_DATA,
+    sign_key: LibRnp::RNP_SECURITY_SIGN_KEY,
+    sign_data: LibRnp::RNP_SECURITY_SIGN_DATA,
+    encrypt: LibRnp::RNP_SECURITY_ENCRYPT,
+    decrypt: LibRnp::RNP_SECURITY_DECRYPT,
+    generate_key: LibRnp::RNP_SECURITY_GENERATE_KEY
+  }.freeze
+
   # Add a security rule, overriding the default algorithm security
   # settings.
   #
@@ -40,9 +61,10 @@ class Rnp
   #   for the specified feature. May be used to temporarily enable or
   #   disable some feature value, reverting the change later via
   #   {#remove_security_rule}.
-  # @param usage [Symbol, nil] :key to limit the rule to key signature
-  #   verification, :data to limit it to data signature verification, or
-  #   nil to apply it to all usages.
+  # @param usage [Symbol, nil] limit the rule to one usage: :key/:verify_key
+  #   (key signature verification), :data/:verify_data (data signature
+  #   verification), :sign_key, :sign_data, :encrypt, :decrypt or
+  #   :generate_key; nil applies it to all usages.
   # @return [void]
   def add_security_rule(type:, name:, level:, from: 0, override: false,
                         usage: nil)
@@ -112,6 +134,66 @@ class Rnp
     premoved.read(:size_t)
   end
 
+  # Number of rules in the security profile, including default and
+  # user-added rules.
+  #
+  # @return [Integer]
+  def security_rule_count
+    pcount = FFI::MemoryPointer.new(:size_t)
+    Rnp.call_ffi(:rnp_get_security_rule_count, @ptr, pcount)
+    pcount.read(:size_t)
+  end
+
+  # Get a security rule by its index in the profile's rule table. Use with
+  # {#security_rule_count} to enumerate all rules.
+  #
+  # @param index [Integer] the 0-based rule index
+  # @return [Hash<Symbol, Object>] a hash with :type (the feature type
+  #   string accepted by {#add_security_rule}), :name, :flags, :from and
+  #   :level keys
+  def security_rule_at(index)
+    ptype = FFI::MemoryPointer.new(:pointer)
+    pname = FFI::MemoryPointer.new(:pointer)
+    pflags = FFI::MemoryPointer.new(:uint32)
+    pfrom = FFI::MemoryPointer.new(:uint64)
+    plevel = FFI::MemoryPointer.new(:uint32)
+    begin
+      Rnp.call_ffi(:rnp_get_security_rule_at, @ptr, index, ptype, pname,
+                   plevel, pfrom, pflags)
+      type_ptr = ptype.read_pointer
+      name_ptr = pname.read_pointer
+      rule_type = type_ptr.null? ? nil : type_ptr.read_string
+      {
+        type: SECURITY_RULE_TYPES.fetch(rule_type, rule_type),
+        name: name_ptr.null? ? nil : name_ptr.read_string,
+        flags: pflags.read(:uint32),
+        from: pfrom.read(:uint64),
+        level: plevel.read(:uint32)
+      }
+    ensure
+      LibRnp.rnp_buffer_destroy(ptype.read_pointer) unless ptype.read_pointer.null?
+      LibRnp.rnp_buffer_destroy(pname.read_pointer) unless pname.read_pointer.null?
+    end
+  end
+
+  # Enumerate every rule in the security profile (default rules included).
+  #
+  # @return [Array<Hash>] see {#security_rule_at}
+  def security_rules
+    (0...security_rule_count).map { |index| security_rule_at(index) }
+  end
+
+  # Whether librnp was built with FIPS-compliant defaults
+  # (ENABLE_FIPS_MODE=On). Reflects the compile-time build switch only, not
+  # runtime changes to the security profile.
+  #
+  # @return [Boolean]
+  def fips_mode_enabled?
+    penabled = FFI::MemoryPointer.new(:size_t)
+    Rnp.call_ffi(:rnp_is_fips_mode_enabled, @ptr, penabled)
+    penabled.read(:size_t) != 0
+  end
+
   # Set the timestamp used in all operations instead of the system time.
   # This includes key/signature generation (used as the creation date)
   # and verification of keys and signatures (used as the current time).
@@ -133,11 +215,10 @@ class Rnp
   end
 
   def security_rule_usage(usage)
-    case usage
-    when nil then 0
-    when :key then LibRnp::RNP_SECURITY_VERIFY_KEY
-    when :data then LibRnp::RNP_SECURITY_VERIFY_DATA
-    else raise ArgumentError, "invalid security rule usage: #{usage.inspect}"
+    return 0 if usage.nil?
+
+    SECURITY_RULE_USAGE.fetch(usage) do
+      raise ArgumentError, "invalid security rule usage: #{usage.inspect}"
     end
   end
 
