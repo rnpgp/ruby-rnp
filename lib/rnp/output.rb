@@ -2,8 +2,6 @@
 
 # (c) 2018 Ribose Inc.
 
-require 'English'
-
 require 'ffi'
 
 require 'rnp/error'
@@ -233,21 +231,23 @@ class Rnp
     end
 
     # @api private
-    WRITER = lambda do |writer, _ctx, buf, buf_len|
-      begin
-        data = buf.read_bytes(buf_len)
-        written = writer.call(data)
-        return written == data.bytesize
-      rescue
-        puts $ERROR_INFO
-        return false
+    def self.writer_callback(writer)
+      lambda do |_ctx, buf, buf_len|
+        begin
+          data = buf.read_bytes(buf_len)
+          written = writer.call(data)
+          return written == data.bytesize
+        rescue => e
+          puts e
+          return false
+        end
       end
     end
 
     # @api private
     def self.to_callback(writer)
       pptr = FFI::MemoryPointer.new(:pointer)
-      writercb = WRITER.curry[writer]
+      writercb = writer_callback(writer)
       Rnp.call_ffi(:rnp_output_to_callback, pptr, writercb, nil, nil)
       Output.new(pptr.read_pointer, writercb)
     end

@@ -10,7 +10,7 @@ require 'rnp/error'
 module LibRnp
   extend FFI::Library
 
-  LOCAL_LIBRNP = File.join(File.dirname(__FILE__), FFI.map_library_name("rnp"))
+  LOCAL_LIBRNP = File.join(File.dirname(__FILE__), FFI.map_library_name("rnp")).freeze
 
   ffi_lib [LOCAL_LIBRNP, "rnp-0", "rnp"]
 

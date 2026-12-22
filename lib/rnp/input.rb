@@ -2,8 +2,6 @@
 
 # (c) 2018 Ribose Inc.
 
-require 'English'
-
 require 'ffi'
 
 require 'rnp/error'
@@ -87,42 +85,50 @@ class Rnp
     end
 
     # @api private
-    if Rnp.has?("input-reader-cb-no-ssize_t")
-      READER = lambda do |reader, _ctx, buf, buf_len, nread|
-        begin
-          data = reader.call(buf_len)
-          datasz = 0
-          if !data.nil?
-            datasz = data.size unless data.nil?
-            raise Rnp::Error, 'Read exceeded buffer size' if datasz > buf_len
-            buf.write_bytes(data) unless data.nil?
-          end
-          nread.write(:size_t, datasz)
-          return true
-        rescue
-          puts $ERROR_INFO
-          return false
-        end
+    def self.reader_callback(reader)
+      if Rnp.has?("input-reader-cb-no-ssize_t")
+        current_reader_callback(reader)
+      else
+        legacy_reader_callback(reader)
       end
-    else
-      READER = lambda do |reader, _ctx, buf, buf_len|
-        begin
-          data = reader.call(buf_len)
-          return 0 unless data
-          raise Rnp::Error, 'Read exceeded buffer size' if data.size > buf_len
+    end
+
+    # @api private
+    def self.current_reader_callback(reader)
+      lambda do |_ctx, buf, buf_len, nread|
+        data = reader.call(buf_len)
+        datasz = 0
+        unless data.nil?
+          datasz = data.size
+          raise Rnp::Error, 'Read exceeded buffer size' if datasz > buf_len
           buf.write_bytes(data)
-          return data.size
-        rescue
-          puts $ERROR_INFO
-          return -1
         end
+        nread.write(:size_t, datasz)
+        true
+      rescue => e
+        puts e
+        false
+      end
+    end
+
+    # @api private
+    def self.legacy_reader_callback(reader)
+      lambda do |_ctx, buf, buf_len|
+        data = reader.call(buf_len)
+        return 0 unless data
+        raise Rnp::Error, 'Read exceeded buffer size' if data.size > buf_len
+        buf.write_bytes(data)
+        data.size
+      rescue => e
+        puts e
+        -1
       end
     end
 
     # @api private
     def self.from_callback(reader)
       pptr = FFI::MemoryPointer.new(:pointer)
-      readercb = READER.curry[reader]
+      readercb = reader_callback(reader)
       Rnp.call_ffi(:rnp_input_from_callback, pptr, readercb, nil, nil)
       Input.new(pptr.read_pointer, readercb)
     end
