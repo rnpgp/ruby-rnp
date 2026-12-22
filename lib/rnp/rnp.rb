@@ -2,7 +2,6 @@
 
 # (c) 2018,2019 Ribose Inc.
 
-require 'English'
 require 'json'
 
 require 'ffi'
@@ -73,7 +72,7 @@ class Rnp
   # @param provider [Proc, #call] a callable object
   def key_provider=(provider)
     @key_provider = provider
-    @key_provider = KEY_PROVIDER.curry[provider] if provider
+    @key_provider = make_key_provider(provider) if provider
     Rnp.call_ffi(:rnp_ffi_set_key_provider, @ptr, @key_provider, nil)
   end
 
@@ -94,7 +93,7 @@ class Rnp
   # @param provider [Proc, #call, String] a callable object, or a password
   def password_provider=(provider)
     @password_provider = provider
-    @password_provider = PASS_PROVIDER.curry[provider] if provider
+    @password_provider = make_password_provider(provider) if provider
     Rnp.call_ffi(:rnp_ffi_set_pass_provider, @ptr, @password_provider, nil)
   end
 
@@ -682,25 +681,29 @@ class Rnp
 
   private
 
-  KEY_PROVIDER = lambda do |provider, _rnp, _ctx, identifier_type, identifier, secret|
-    provider.call(identifier_type, identifier, secret)
+  def make_key_provider(provider)
+    lambda do |_rnp, _ctx, identifier_type, identifier, secret|
+      provider.call(identifier_type, identifier, secret)
+    end
   end
 
-  PASS_PROVIDER = lambda do |provider, _rnp, _ctx, pkey, reason, buf, buf_len|
-    begin
-      if provider.is_a?(String)
-        # we were provided a a literal password
-        password = provider
-      else
-        key = Key.new(pkey, false) unless pkey.null?
-        password = provider.call(key, reason)
+  def make_password_provider(provider)
+    lambda do |_rnp, _ctx, pkey, reason, buf, buf_len|
+      begin
+        if provider.is_a?(String)
+          # we were provided a literal password
+          password = provider
+        else
+          key = Key.new(pkey, false) unless pkey.null?
+          password = provider.call(key, reason)
+        end
+        return false unless password && password.size < buf_len
+        buf.write_string(password)
+        return true
+      rescue => e
+        puts e
+        return false
       end
-      return false unless password && password.size < buf_len
-      buf.write_string(password)
-      return true
-    rescue
-      puts $ERROR_INFO
-      return false
     end
   end
 
