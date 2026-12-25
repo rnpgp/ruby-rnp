@@ -1,0 +1,13 @@
+# The single source of truth for the native sources the precompiled
+# platform gems vendor (the leptris-ruby SUPPORTED_MINORS doctrine).
+#
+# Consumed by rakelib/vendor_librnp.rb (which builds and vendors the
+# libraries), by .github/workflows/release-gems.yml (which reads the pins
+# with `grep`/`cut` before running the build) and by
+# .github/workflows/test-and-release.yml (which puts the librnp pin in the
+# test matrix). NO OTHER COPY of these pins may exist in this repository.
+#
+# librnp: a git tag of https://github.com/rnpgp/rnp
+# botan: a release tag of https://github.com/randombit/botan
+librnp=v0.19.0-rc.2
+botan=3.14.1
