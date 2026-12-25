@@ -1,8 +1,8 @@
 = Creating a Release
 
 A release is a `v*` tag. Nothing is built, attached or published by hand, and
-no long-lived rubygems.org credential exists anywhere: the release run
-exchanges its own OIDC token for a short-lived API key.
+no long-lived rubygems.org credential is involved: the release run exchanges
+its own OIDC token for a short-lived API key.
 
 == What the release run does
 
