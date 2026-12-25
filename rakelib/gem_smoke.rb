@@ -123,7 +123,7 @@ def gem_roots_from_bundler
   roots
 end
 
-gem_paths = [ENV['GEM_PATH'], Gem.path.join(File::PATH_SEPARATOR), *gem_roots_from_bundler]
+gem_paths = [ENV.fetch('GEM_PATH', nil), Gem.path.join(File::PATH_SEPARATOR), *gem_roots_from_bundler]
 original_gem_path =
   gem_paths.compact.reject(&:empty?).uniq.join(File::PATH_SEPARATOR)
 rspec_bin = rspec_launcher
