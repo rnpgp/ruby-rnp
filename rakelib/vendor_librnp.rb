@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require 'etc'
-require 'english'
+require 'English'
 require 'fileutils'
 require 'shellwords'
 require 'tmpdir'

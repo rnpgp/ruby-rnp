@@ -12,7 +12,7 @@
 # The source (ruby platform) gem is reported rather than exercised: it binds
 # to whatever librnp the system provides, which is exactly what it promises,
 # and the test matrix covers it against three librnp versions.
-require 'english'
+require 'English'
 require 'fileutils'
 require 'rbconfig'
 require 'rubygems/package'
@@ -109,7 +109,23 @@ if platform == 'ruby'
   exit 0
 end
 
-original_gem_path = ENV['GEM_PATH'] || Gem.path.join(File::PATH_SEPARATOR)
+# The runtime gems (ffi, rspec-core) may live in Bundler's vendor/bundle rather
+# than in the default Gem.path, so carry every gem root this process loaded
+# into the smoke environment as well.
+def gem_roots_from_bundler
+  roots = Gem.loaded_specs.values.map { |spec| File.dirname(File.dirname(spec.full_gem_path)) }
+  if defined?(Bundler) && Bundler.respond_to?(:bundle_path)
+    base = Bundler.bundle_path.to_s
+    roots << base
+    roots << File.join(base, 'ruby', RbConfig::CONFIG['ruby_version'])
+  end
+  roots.concat(Dir.glob(File.expand_path('../vendor/bundle/ruby/*', __dir__)))
+  roots
+end
+
+gem_paths = [ENV['GEM_PATH'], Gem.path.join(File::PATH_SEPARATOR), *gem_roots_from_bundler]
+original_gem_path =
+  gem_paths.compact.reject(&:empty?).uniq.join(File::PATH_SEPARATOR)
 rspec_bin = rspec_launcher
 
 # Install the gem into a throwaway GEM_HOME and return the environment the
