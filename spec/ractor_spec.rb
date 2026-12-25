@@ -21,13 +21,13 @@ RSpec.describe 'Ractor compatibility' do
   it 'reads constants and library metadata inside a Ractor' do
     result = ractor_value(Ractor.new do
       [Rnp::VERSION, Rnp.version_string, Rnp.default_homedir,
-       Rnp.has?('input-reader-cb-no-ssize_t'), LibRnp::LOCAL_LIBRNP]
+       Rnp.has?('input-reader-cb-no-ssize_t'), LibRnp::LIBRNP_PATH]
     end)
 
     expect(result).to eql([Rnp::VERSION, Rnp.version_string,
                            Rnp.default_homedir,
                            Rnp.has?('input-reader-cb-no-ssize_t'),
-                           LibRnp::LOCAL_LIBRNP])
+                           LibRnp::LIBRNP_PATH])
   end
 
   it 'maps librnp errors to Rnp::Error inside a Ractor' do
