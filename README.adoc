@@ -10,12 +10,92 @@ Documentation is available on https://www.rubydoc.info/github/rnpgp/ruby-rnp/mai
 
 == Requirements
 
-This gem currently requires https://github.com/rnpgp/rnp[librnp] 0.15.2 or newer.
+Ruby 2.7 or newer, on any platform Ruby itself runs on. Ruby 4.1 is in the
+test matrix on Linux, macOS and Windows, together with 3.1 through 3.4 and
+`head`.
 
-NOTE: librnp 0.18.1 or newer is strongly recommended: librnp 0.18.0 is
-affected by https://open.ribose.com/advisories/ra-2025-11-20/[CVE-2025-13470],
-where PKESK session keys were generated without cryptographically random
-values (older releases are not affected).
+The gem is FFI-based, so it never compiles at install time; what it needs is
+a `librnp` shared library to open, which it looks for in this order:
+
+1. `RNP_LIB_PATH`, when set - an explicit path to a librnp build of yours
+2. the library vendored inside a precompiled platform gem (see below)
+3. a librnp installed on the system (`librnp.so.0` / `librnp.0.dylib` /
+   `rnp.dll`, and the historical soname `rnp-0`)
+
+Whichever was opened is reported as `LibRnp::LIBRNP_PATH`, which is the
+first thing to check when diagnosing a "could not open library" error.
+
+== Precompiled platform gems
+
+Every release ships a self-contained gem for each of these platforms, so
+`gem install rnp` needs nothing else:
+
+[cols="1,1"]
+|===
+| `x86_64-linux` | glibc 2.31 and newer
+| `aarch64-linux` | glibc 2.31 and newer
+| `x86_64-linux-musl` | Alpine and other musl systems
+| `aarch64-linux-musl` | Alpine and other musl systems
+| `x86_64-darwin` | macOS 11 and newer
+| `arm64-darwin` | macOS 11 and newer
+| `x64-mingw-ucrt` | RubyInstaller Ruby on Windows
+| `aarch64-mingw-ucrt` | RubyInstaller Ruby on Windows on ARM
+|===
+
+Each gem vendors librnp, the Botan crypto backend and - on Linux - the small
+libraries a minimal base image does not guarantee (zlib, bzip2), all linked
+with a relative run path (`$ORIGIN` on ELF, `@loader_path` on Mach-O), so
+they resolve each other from inside the gem. On Windows the Botan, zlib and
+bzip2 dependencies are linked statically into `rnp.dll` instead, which
+leaves nothing but the operating system to depend on. `lib/rnp/ffi/VENDOR.txt`
+inside an installed gem lists what was vendored, at which version, under
+which licence, and how to rebuild it.
+
+The platform-independent `ruby` gem carries the binding only: it is the
+fallback for platforms no precompiled gem covers (JRuby, TruffleRuby, the
+BSDs, other architectures) and uses a librnp provided by the system.
+
+The vendored versions are pinned in `NATIVE_PINS` at the repository root -
+`librnp` to a git tag of https://github.com/rnpgp/rnp, `botan` to a release
+tag of https://github.com/randombit/botan - and that file is the only place
+they appear: the release workflow and the rake tasks read it.
+
+== Building the precompiled gems locally
+
+[source,sh]
+----
+git clone https://github.com/rnpgp/ruby-rnp && cd ruby-rnp
+bundle install
+bundle exec rake gem:native:arm64-darwin   # vendor + audit + package
+bundle exec rake audit:install             # install into a clean GEM_HOME, run the suite
+----
+
+`rake vendor:librnp` builds librnp and Botan from source (Botan takes a few
+minutes) and vendors the shared libraries into `lib/rnp/ffi/`; `rake
+platform:<platform>` packages what was vendored; `rake audit:all` re-proves
+the result:
+
+[cols="1,3"]
+|===
+| `audit:linkage`
+| every dependency of a vendored library is either vendored beside it or
+  part of the platform runtime, run paths are relative, and no build path
+  leaked into a shipped binary
+| `audit:symbols`
+| every FFI attachment resolves against the vendored librnp (a stale
+  attachment would fail at load time on every user's machine)
+| `audit:doctrine`
+| platform gems carry the libraries and no `extensions`; the source gem
+  carries no platform binaries
+| `audit:install`
+| each built gem installs into a clean `GEM_HOME` and passes the whole
+  suite there, with no system librnp reachable
+|===
+
+NOTE: `audit:install` refuses to run on a machine where a system librnp is
+reachable by name, because it could not prove anything there. Pass
+`RNP_SMOKE_ALLOW_SYSTEM_LIB=1` to accept the weaker proof (the audit still
+verifies that the gem's own library is the one that was opened).
 
 == Installation
 
@@ -38,6 +118,11 @@ Or install it yourself as:
 gem install rnp
 ----
 
-## Release compatibility
+== Release compatibility
 
-Release 1.2.0 tracks librnp 0.19.0-rc.1 (post-quantum algorithms included).
+Release 1.2.1 tracks librnp 0.19.0-rc.2 (post-quantum algorithms included).
+
+NOTE: librnp 0.18.1 or newer is strongly recommended: librnp 0.18.0 is
+affected by https://open.ribose.com/advisories/ra-2025-11-20/[CVE-2025-13470],
+where PKESK session keys were generated without cryptographically random
+values (older releases are not affected).

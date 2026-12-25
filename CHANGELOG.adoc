@@ -1,5 +1,24 @@
 == Changelog
 
+=== Unreleased
+* Track librnp 0.19.0-rc.2; `NATIVE_PINS` is now the single source of
+  truth for the vendored librnp and Botan versions, and CI tests against
+  v0.18.1, the pin and the rnp main branch
+* Ship precompiled platform gems for x86_64-linux, aarch64-linux,
+  x86_64-linux-musl, aarch64-linux-musl, x86_64-darwin, arm64-darwin,
+  x64-mingw-ucrt and aarch64-mingw-ucrt. Each one vendors librnp, Botan and
+  the shared libraries a base image may not provide, linked with a relative
+  run path, so nothing has to be installed beside the gem
+* Support Ruby 4.1 (in the test matrix on Ubuntu, macOS and Windows, and in
+  the precompiled-gem legs) and require ffi 1.16 or newer
+* Publish every variant - the platform gems and the platform-independent
+  source gem - from one idempotent release run authenticated by RubyGems
+  OIDC trusted publishing, gated on linkage, FFI-symbol and packaging
+  audits plus an install-into-a-clean-GEM_HOME smoke
+* Resolve the library to bind through `RNP_LIB_PATH` or the gem's own
+  `lib/rnp/ffi` directory before falling back to a system librnp, and
+  expose what was opened as `LibRnp::LIBRNP_PATH`
+
 === 1.2.1 [21-12-2026]
 * Expose security-rule enumeration, FIPS-mode query, and
   action-aware security flags
