@@ -24,8 +24,29 @@
 
 name: test-and-release
 
-# Releases are published by pushing a v* tag; the gem is published
-# via RubyGems OIDC trusted publishing.
+# Releases are published by pushing a v* tag:
+#
+#   build-and-test      the suite against librnp v0.18.1, the NATIVE_PINS pin
+#                       and the rnp main branch, on every supported Ruby
+#   build-precompiled   one self-contained gem per platform - librnp, Botan
+#                       and the small libraries a base image may lack,
+#                       vendored with a relative run path - each one
+#                       installed into a clean GEM_HOME and made to pass the
+#                       suite with no system librnp in reach
+#   smoke-ruby-versions the already-built gems again on the oldest and the
+#                       newest supported Ruby; FFI has no per-minor native
+#                       ABI, and this proves it rather than asserting it
+#   release             everything attached to the GitHub release and
+#                       published to rubygems.org via OIDC trusted publishing
+#
+# workflow_dispatch runs the tests and builds/uploads the gem artifacts
+# WITHOUT publishing; its `publish` input (honoured only on a v* tag) re-runs
+# the publish step for a tag whose first attempt died mid-way. The publish
+# loop is idempotent, so a re-run is always safe.
+#
+# The precompiled-gems.yml draft that used to sit beside this file is folded
+# in here on purpose: rubygems.org trusted publishing is configured per
+# workflow FILE for the rnp gem, so publishing has to stay in this one.
 
 on:
   pull_request:
@@ -35,10 +56,23 @@ on:
   repository_dispatch:
     types: [ 'rnp update' ]
   workflow_dispatch:
+    inputs:
+      librnp_ref:
+        description: 'librnp git ref for the precompiled gems (empty = the NATIVE_PINS pin)'
+        type: string
+        required: false
+        default: ''
+      publish:
+        description: 'Publish to rubygems.org as well (only honoured on a v* tag ref)'
+        type: boolean
+        required: false
+        default: false
 
 concurrency:
   group: '${{ github.workflow }}-${{ github.job }}-${{ github.head_ref || github.ref_name }}'
-  cancel-in-progress: true
+  # A tag run is a release in progress: a duplicate must queue behind it,
+  # never cancel it (a cancelled publish strands a half-published release).
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   prepare:
@@ -46,16 +80,26 @@ jobs:
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
       coverage: ${{ steps.matrix.outputs.coverage }}
+      librnp_pin: ${{ steps.pins.outputs.librnp }}
     steps:
+    - name: Checkout ruby-rnp
+      uses: actions/checkout@v4
+
+    # NATIVE_PINS is the single source of truth for the vendored versions:
+    # the test matrix and every precompiled leg read it from here.
+    - name: Read the native pins
+      id: pins
+      run: echo "librnp=$(grep '^librnp=' NATIVE_PINS | cut -d= -f2)" >> "$GITHUB_OUTPUT"
+
     - name: Setup test matrix
       id: matrix
       run: |
         if [ "${{ github.event.client_payload }}" != "" ]; then
-          echo "matrix=[ '${{ github.event.client_payload.tag }}' ]" >> $GITHUB_OUTPUT
-          echo "coverage=${{ github.event.client_payload.tag }}" >> $GITHUB_OUTPUT
+          echo "matrix=[ '${{ github.event.client_payload.tag }}' ]" >> "$GITHUB_OUTPUT"
+          echo "coverage=${{ github.event.client_payload.tag }}" >> "$GITHUB_OUTPUT"
         else
-          echo "matrix=[ 'v0.18.1', 'v0.19.0-rc.1', '' ]" >> $GITHUB_OUTPUT
-          echo "coverage=$(git remote show https://github.com/rnpgp/rnp | grep HEAD | cut -d' ' -f5)" >> $GITHUB_OUTPUT
+          echo "matrix=[ 'v0.18.1', '${{ steps.pins.outputs.librnp }}', '' ]" >> "$GITHUB_OUTPUT"
+          echo "coverage=$(git ls-remote https://github.com/rnpgp/rnp HEAD | cut -f1)" >> "$GITHUB_OUTPUT"
         fi
 
   build-and-test:
@@ -64,7 +108,11 @@ jobs:
       fail-fast: false
       matrix:
         os: [ 'ubuntu-latest', 'macos-latest', 'windows-latest' ]
-        ruby: [ '3.1', '3.2', '3.3', '3.4', 'head' ]
+        # 4.1 is current (released 2026-12-25); 3.1 is the oldest Ruby the
+        # development dependencies still install on. RubyInstaller had no
+        # 4.1 build on release day, so that single leg stays experimental
+        # until it exists - drop the flag below when it does.
+        ruby: [ '3.1', '3.2', '3.3', '3.4', '4.1', 'head' ]
         rnp: ${{ fromJson(needs.prepare.outputs.matrix) }}
         env: [ { COVERAGE: false } ]
         include:
@@ -72,9 +120,13 @@ jobs:
           ruby: '3.4'
           rnp: ${{ needs.prepare.outputs.coverage }}
           env: { COVERAGE: 'true' }
+        - os: 'windows-latest'
+          ruby: '4.1'
+          experimental: true
 
     runs-on: ${{ matrix.os }}
     env: ${{ matrix.env }}
+    continue-on-error: ${{ matrix.experimental || false }}
     steps:
     - name: Install packages Ubuntu
       if: matrix.os == 'ubuntu-latest'
@@ -145,7 +197,7 @@ jobs:
 
     - name: Install rnp (Windows)
       # No sudo on Windows; install to a prefix on PATH instead. The ffi
-      # loader (lib/rnp/ffi/librnp.rb, ffi_lib "rnp-0"/"rnp") resolves the
+      # loader (lib/rnp/ffi/librnp.rb, candidates "rnp-0"/"rnp") resolves the
       # DLL through the DLL search path, so both the librnp install bin/
       # and the vcpkg runtime bin/ (botan, json-c DLLs) go on PATH.
       if: matrix.os == 'windows-latest'
@@ -177,38 +229,271 @@ jobs:
         # (the repo's protected main branch makes uploads require a token)
         fail_ci_if_error: false
 
-  package-and-release:
+  # ---- the precompiled platform gems -------------------------------------
+  #
+  # One self-contained gem per platform. Every leg vendors librnp plus the
+  # shared libraries it needs into lib/rnp/ffi/ with a relative run path
+  # (rakelib/vendor_librnp.rb), packages it (rakelib/platform.rake), audits
+  # the linkage and the FFI surface, and then proves the artifact: install it
+  # into a clean GEM_HOME and run the whole suite against what was
+  # installed, with no system librnp anywhere in reach.
+  #
+  # Linux builds run in containers so the shipped binaries bind a defined
+  # libc: bullseye for glibc 2.31 (the floor the nokogiri-shape gems use) and
+  # alpine for musl. JS actions cannot run inside those images, so checkout
+  # and artifact upload happen on the host and the build runs through
+  # `docker run` with the workspace mounted. Packaging and the smoke run
+  # inside the container too: the suite has to load the libraries against
+  # the libc they were built for.
+  build-precompiled:
+    name: precompiled gem (${{ matrix.platform }})
+    needs: prepare
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - platform: x86_64-linux
+          os: ubuntu-22.04
+          container: ruby:3.3-bullseye
+          libc: glibc
+        - platform: aarch64-linux
+          os: ubuntu-24.04-arm
+          container: ruby:3.3-bullseye
+          libc: glibc
+        - platform: x86_64-linux-musl
+          os: ubuntu-22.04
+          container: ruby:3.3-alpine
+          libc: musl
+        - platform: aarch64-linux-musl
+          os: ubuntu-24.04-arm
+          container: ruby:3.3-alpine
+          libc: musl
+        # macos-15 (arm64) and macos-15-intel are pinned images, so a
+        # floating Xcode cannot change codegen between two builds of the
+        # same release.
+        - platform: x86_64-darwin
+          os: macos-15-intel
+          ruby: '4.1'
+        - platform: arm64-darwin
+          os: macos-15
+          ruby: '4.1'
+        - platform: x64-mingw-ucrt
+          os: windows-latest
+          ruby: '3.4'
+          triplet: x64-windows-static
+        - platform: aarch64-mingw-ucrt
+          os: windows-11-arm
+          ruby: '3.4'
+          triplet: arm64-windows-static
+        # the pure-Ruby source gem: the fallback for platforms no gem covers
+        - platform: any
+          os: ubuntu-latest
+          ruby: '3.4'
+
+    runs-on: ${{ matrix.os }}
+    env:
+      LIBRNP_REF: ${{ inputs.librnp_ref }}
+    steps:
+    - name: Checkout ruby-rnp
+      uses: actions/checkout@v4
+
+    # ---- Linux, inside the build container ------------------------------
+    # (Truthiness, not a comparison: entries without a container have no
+    # `container` key at all, and null is not '' in workflow expressions.)
+    - name: Build, package, audit and smoke (Linux container)
+      if: matrix.container
+      env:
+        RNP_GEM_PLATFORM: ${{ matrix.platform }}
+        RNP_LIBC: ${{ matrix.libc }}
+      run: |
+        mkdir -p .ci
+        cat > .ci/build_precompiled.sh <<'EOF'
+        set -eux
+        platform="${RNP_GEM_PLATFORM:?}"
+        libc="${RNP_LIBC:?}"
+        # Build dependencies only: nothing here reaches the gem except the
+        # libraries vendor_librnp.rb copies deliberately.
+        if [ -f /etc/alpine-release ]; then
+          apk add --no-cache build-base cmake git curl python3 bash binutils linux-headers
+        elif [ "$( . /etc/os-release && echo "${VERSION_CODENAME:-}" )" = "bullseye" ]; then
+          # bullseye went EOL (Aug 2026): deb.debian.org froze main at the
+          # last point release while the image carries newer security-pool
+          # packages ("held broken packages" on the first install). Point the
+          # suites at archive.debian.org, where they still live. bullseye's
+          # own cmake is 3.18, which is exactly librnp's floor.
+          printf 'deb http://archive.debian.org/debian bullseye main\ndeb http://archive.debian.org/debian-security bullseye-security main\n' \
+            > /etc/apt/sources.list
+          rm -f /etc/apt/sources.list.d/*.list
+          apt-get -o Acquire::Check-Valid-Until=false update -qq
+          apt-get install -y -qq build-essential cmake git curl python3 ca-certificates binutils \
+            || apt-get install -y -qq --fix-missing build-essential cmake git curl python3 ca-certificates binutils
+        else
+          apt-get update -qq
+          apt-get install -y -qq build-essential cmake git curl python3 ca-certificates binutils
+        fi
+        git config --global --add safe.directory /work
+        # librnp + Botan from source, vendored with RUNPATH=$ORIGIN and a
+        # static C++ runtime (a slim or musl host has no libstdc++ to offer).
+        ruby rakelib/vendor_librnp.rb
+        # The libc gate: a glibc gem must not bind symbols newer than the
+        # container's libc (it would LoadError on every older host), and a
+        # musl gem must not bind glibc at all.
+        if [ "${libc}" = "glibc" ]; then
+          max=$(strings lib/rnp/ffi/librnp.so.0 | grep -oE 'GLIBC_2\.[0-9]+' | sort -uV | tail -1)
+          echo "max glibc symbol version: ${max}"
+          minor=${max#GLIBC_2.}
+          [ "${minor}" -le 31 ] || { echo "::error::the gem binds ${max}; the floor is 2.31"; exit 1; }
+        elif strings lib/rnp/ffi/librnp.so.0 | grep -q 'GLIBC_2\.'; then
+          echo "::error::the musl gem binds glibc symbols"; exit 1
+        fi
+        bundle install --jobs 4 --retry 3
+        bundle exec rake "platform:${platform}" audit:linkage audit:symbols audit:doctrine audit:install
+        ls -la pkg/
+        EOF
+        docker run --rm \
+          -v "$PWD:/work" \
+          -w /work \
+          -e RNP_GEM_PLATFORM \
+          -e RNP_LIBC \
+          -e LIBRNP_REF \
+          '${{ matrix.container }}' sh /work/.ci/build_precompiled.sh
+
+    # ---- macOS and the source gem, on the host --------------------------
+    - name: Setup Ruby and bundle
+      if: ${{ !matrix.container && runner.os != 'Windows' }}
+      uses: ruby/setup-ruby@v1
+      with:
+        ruby-version: ${{ matrix.ruby || '3.4' }}
+        bundler-cache: true
+
+    - name: Vendor, package, audit and smoke (macOS)
+      if: runner.os == 'macOS'
+      run: >-
+        bundle exec rake vendor:librnp
+        "platform:${{ matrix.platform }}"
+        audit:linkage audit:symbols audit:doctrine audit:install
+
+    - name: Package the source gem
+      if: matrix.platform == 'any'
+      run: |
+        # Nothing may be vendored into the source gem: it binds to whatever
+        # librnp the system provides, on platforms no gem covers.
+        bundle exec rake platform:any audit:doctrine
+        ls lib/rnp/ffi/
+
+    # ---- Windows: MSVC + a static vcpkg triplet -------------------------
+    - name: Setup Ruby and bundle (Windows)
+      if: runner.os == 'Windows'
+      uses: ruby/setup-ruby@v1
+      with:
+        ruby-version: ${{ matrix.ruby }}
+        bundler-cache: true
+
+    - name: Install Botan, zlib and bzip2 (vcpkg, static triplet)
+      if: runner.os == 'Windows'
+      # A static triplet plus a static CRT (in RNP_CMAKE_EXTRA below) leaves
+      # rnp.dll with nothing but the operating system to depend on: no DLL
+      # search-path help and no VC++ redistributable on the user's machine.
+      shell: pwsh
+      run: vcpkg install botan zlib bzip2 getopt dirent --triplet ${{ matrix.triplet }}
+
+    - name: Vendor librnp (Windows)
+      if: runner.os == 'Windows'
+      # BOTAN_PREFIX tells vendor_librnp.rb the backend is prebuilt, and the
+      # toolchain file plus the static CRT go in through RNP_CMAKE_EXTRA.
+      # Both are exported here rather than in a step-level `env:` because the
+      # runner's VCPKG_INSTALLATION_ROOT lives in the shell environment, not
+      # in the workflow's `env` context.
+      shell: bash
+      run: |
+        set -eux
+        export BOTAN_PREFIX="${VCPKG_INSTALLATION_ROOT}/installed/${{ matrix.triplet }}"
+        export RNP_CMAKE_EXTRA="-DCMAKE_TOOLCHAIN_FILE=${VCPKG_INSTALLATION_ROOT}/scripts/buildsystems/vcpkg.cmake -DVCPKG_TARGET_TRIPLET=${{ matrix.triplet }} -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded"
+        ruby rakelib/vendor_librnp.rb
+
+    - name: Package, audit and smoke (Windows)
+      if: runner.os == 'Windows'
+      shell: bash
+      run: bundle exec rake "platform:${{ matrix.platform }}" audit:doctrine audit:install
+
+    - name: Upload the gem
+      uses: actions/upload-artifact@v4
+      with:
+        name: pkg-${{ matrix.platform }}
+        path: pkg/*.gem
+        if-no-files-found: error
+        retention-days: 14
+
+  # ---- the same artifacts, oldest and newest supported Ruby -------------
+  smoke-ruby-versions:
+    name: installed gem on Ruby ${{ matrix.ruby }} (${{ matrix.os }})
+    needs: build-precompiled
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - os: ubuntu-latest
+          platform: x86_64-linux
+          ruby: '3.1'
+        - os: ubuntu-latest
+          platform: x86_64-linux
+          ruby: '4.1'
+        - os: macos-latest
+          platform: arm64-darwin
+          ruby: '3.1'
+        - os: macos-latest
+          platform: arm64-darwin
+          ruby: '4.1'
+        - os: windows-latest
+          platform: x64-mingw-ucrt
+          ruby: '3.4'
+        # experimental until RubyInstaller publishes a 4.1 build
+        - os: windows-latest
+          platform: x64-mingw-ucrt
+          ruby: '4.1'
+          experimental: true
+
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.experimental || false }}
+    steps:
+    - name: Checkout ruby-rnp
+      uses: actions/checkout@v4
+
+    - name: Setup Ruby
+      uses: ruby/setup-ruby@v1
+      with:
+        ruby-version: ${{ matrix.ruby }}
+
+    - name: Download the built gem
+      uses: actions/download-artifact@v4
+      with:
+        name: pkg-${{ matrix.platform }}
+        path: pkg
+
+    - name: Install the gem and run the suite on it
+      shell: bash
+      run: |
+        gem install rspec --no-document
+        ruby rakelib/gem_smoke.rb pkg/*.gem
+
+  # ---- attach and publish ------------------------------------------------
+  release:
+    needs: [build-and-test, build-precompiled, smoke-ruby-versions]
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') &&
+      (github.event_name == 'push' || inputs.publish == true)
     runs-on: ubuntu-latest
-    if: contains(github.ref, 'refs/tags/v')
-    needs: build-and-test
     permissions:
       contents: write
       id-token: write
+    # One publish at a time, globally: a duplicate run queues behind an
+    # in-flight publish instead of cancelling it mid-way.
+    concurrency:
+      group: publish-rnp-gems
+      cancel-in-progress: false
     steps:
-    - name: Install packages Ubuntu
-#     build-essential is preinstalled on GHA; libbz2-dev/zlib1g-dev are not on ubuntu-24.04
-      run: |
-        sudo apt-get update
-        sudo apt-get install cmake libbotan-3-dev libjson-c-dev libbz2-dev zlib1g-dev
-
-    - name: Checkout rnp
-      uses: actions/checkout@v4
-      with:
-        repository: rnpgp/rnp
-        path: rnp
-        ref: main
-        submodules: true
-
-    - name: Configure rnp
-#     libbotan-3-dev is Botan 3: requires the 'botan3' backend (rnp >= 0.17.1)
-      run:  cmake -B rnp/build -DBUILD_TESTING=OFF -DENABLE_DOC=OFF -DBUILD_SHARED_LIBS=ON -DCRYPTO_BACKEND=botan3 rnp
-
-    - name: Build rnp
-      run:  cmake --build rnp/build
-
-    - name: Install rnp
-      run:  sudo cmake --install rnp/build
-
     - name: Checkout ruby-rnp
       uses: actions/checkout@v4
 
@@ -218,25 +503,101 @@ jobs:
         ruby-version: '3.4'
         bundler-cache: true
 
-    - name: Package
-      run: bundle exec rake build
+    - name: Download every gem
+      uses: actions/download-artifact@v4
+      with:
+        pattern: 'pkg-*'
+        path: pkg
+        merge-multiple: true
 
-    - name: Create GitHub Release
+    # A tag run must publish the complete set: a platform that silently
+    # produced no gem would leave its users resolving the source gem.
+    - name: Verify the variant set
+      run: |
+        set -euo pipefail
+        for platform in x86_64-linux aarch64-linux x86_64-linux-musl \
+                        aarch64-linux-musl x86_64-darwin arm64-darwin \
+                        x64-mingw-ucrt aarch64-mingw-ucrt; do
+          ls pkg/*-"${platform}".gem > /dev/null || {
+            echo "::error::no ${platform} gem was built"; exit 1; }
+        done
+        version=$(ruby -Ilib -rrnp/version -e 'print Rnp::VERSION')
+        ls "pkg/rnp-${version}.gem" > /dev/null || {
+          echo "::error::no source gem was built"; exit 1; }
+        echo "publishing $(ls pkg/*.gem | wc -l) gems for ${version}"
+
+    # Every variant must ship byte-identical lib/**/*.rb: a skew means one
+    # cell packaged from a different source state, and it surfaces as
+    # NameErrors only on the platform that got the older file.
+    - name: Verify Ruby-source parity across variants
+      run: |
+        set -euo pipefail
+        rm -rf /tmp/parity && mkdir -p /tmp/parity
+        for gem in pkg/*.gem; do
+          name=$(basename "$gem" .gem)
+          d="/tmp/parity/${name}"
+          mkdir -p "${d}"
+          # A .gem's OUTER container is a plain tar, not gzip (only the
+          # data.tar.gz inside is); GNU tar's forced -z rejects it.
+          tar xf "$gem" -C "${d}" data.tar.gz
+          tar xf "${d}/data.tar.gz" -C "${d}"
+          (cd "${d}" && find lib -name '*.rb' -type f | sort | xargs md5sum) \
+            > "${d}/hashes.txt"
+        done
+        first=$(ls /tmp/parity | head -1)
+        for d in /tmp/parity/*/; do
+          name=$(basename "$d")
+          [ "${name}" = "${first}" ] && continue
+          diff -q "/tmp/parity/${first}/hashes.txt" "${d}/hashes.txt" > /dev/null || {
+            echo "::error::${name} ships different lib/**/*.rb than ${first}"; exit 1; }
+        done
+        echo "Ruby sources byte-identical across $(ls /tmp/parity | wc -l | tr -d ' ') variants"
+
+    - name: Audit the packaged gems
+      run: bundle exec rake audit:doctrine
+
+    - name: Attach the gems to the GitHub release
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: gh release create "$GITHUB_REF_NAME" pkg/*.gem --generate-notes
+      run: |
+        set -euo pipefail
+        tag="$GITHUB_REF_NAME"
+        gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 || \
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" \
+            --generate-notes --title "$tag"
+        gh release upload "$tag" pkg/*.gem --clobber --repo "$GITHUB_REPOSITORY"
 
-    # MAINTAINER NOTE (one-time): rubygems.org trusted publishing must be
-    # enabled for the "rnp" gem before this step can succeed
-    # (rubygems.org -> gem "rnp" -> Settings -> Trusted publishing, with
-    # rnpgp/ruby-rnp @ .github/workflows/test-and-release.yml). The OIDC
-    # exchange requires `id-token: write`, granted at the job level above.
+    # MAINTAINER NOTE: rubygems.org trusted publishing is configured per
+    # workflow FILE, and "rnp" already lists this one - which is exactly why
+    # publishing did not move to a separate release workflow. Moving it means
+    # updating the trusted publisher first (rubygems.org -> gem "rnp" ->
+    # Settings -> Trusted publishing). The OIDC exchange needs
+    # `id-token: write`, granted at the job level above.
     # See https://guides.rubygems.org/trusted-publishing/
-    #
-    # release-gem exchanges the job's OIDC token (id-token: write) for a
-    # short-lived RubyGems API key, builds the gem and pushes it with a
-    # provenance attestation; no long-lived token is involved.
-    - name: Publish to rubygems.org (OIDC trusted publishing)
-      uses: rubygems/release-gem@v1.5.0
+    - name: Configure RubyGems credentials (Trusted Publishing / OIDC)
+      uses: rubygems/configure-rubygems-credentials@v2.2.0
+
+    # Idempotent: a variant already on rubygems is skipped, so re-running a
+    # partially-completed release is always safe.
+    - name: Publish to rubygems.org
+      run: |
+        set -euo pipefail
+        for gem in pkg/*.gem; do
+          echo "pushing ${gem}"
+          if ! output=$(gem push -V "$gem" 2>&1); then
+            case "$output" in
+              *"Repushing of gem versions is not allowed"*)
+                echo "::warning::${gem} is already published; skipping"
+                ;;
+              *)
+                echo "$output"
+                exit 1
+                ;;
+            esac
+          else
+            echo "$output"
+          fi
+        done
+        echo "published $(ls pkg/*.gem | wc -l | tr -d ' ') gems"
 
 # ci: touched to refresh GitHub stored workflow metadata
