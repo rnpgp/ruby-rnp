@@ -1,12 +1,72 @@
 = Creating a Release
 
+A release is a `v*` tag. Nothing is built, attached or published by hand, and
+no long-lived rubygems.org credential exists anywhere: the release run
+exchanges its own OIDC token for a short-lived API key.
+
+== What the release run does
+
+`.github/workflows/test-and-release.yml` runs four groups of jobs on a tag:
+
+1. *build-and-test* - the suite against librnp `v0.18.1`, the `NATIVE_PINS`
+   pin and the rnp `main` branch, on every supported Ruby and OS.
+2. *build-precompiled* - one self-contained gem per platform: `x86_64-linux`,
+   `aarch64-linux`, `x86_64-linux-musl`, `aarch64-linux-musl`,
+   `x86_64-darwin`, `arm64-darwin`, `x64-mingw-ucrt`, `aarch64-mingw-ucrt`,
+   plus the platform-independent source gem. Each leg vendors librnp and its
+   dependencies (`rake vendor:librnp`), packages them (`rake
+   platform:<platform>`), runs `audit:linkage`, `audit:symbols` and
+   `audit:doctrine`, and then proves the artifact by installing it into a
+   clean `GEM_HOME` and running the whole suite there (`audit:install`) with
+   no system librnp within reach. Linux legs build inside `ruby:3.3-bullseye`
+   (glibc floor 2.31) and `ruby:3.3-alpine` containers; Windows legs build
+   with MSVC against a static vcpkg triplet.
+3. *smoke-ruby-versions* - the already-built gems installed again under the
+   oldest and the newest supported Ruby, on Linux, macOS and Windows.
+4. *release* - checks the variant set is complete, that every variant ships
+   byte-identical `lib/**/*.rb`, re-runs `audit:doctrine`, attaches all the
+   gems to the GitHub release, and pushes each of them to rubygems.org.
+
+Publishing is idempotent: a variant that is already on rubygems.org is
+skipped, so re-running a release that died half-way is always safe.
+
+== Steps
+
+. Update `CHANGELOG.adoc` and `lib/rnp/version.rb`, and - if the release
+  tracks a new librnp - `NATIVE_PINS`.
+. Open a pull request, let the matrix pass, and merge it (never commit to
+  `main` directly).
+. Tag the release and push the tag:
+
++
 ```
-vim CHANGELOG.adoc
-vim lib/rnp/version.rb
-git add CHANGELOG.adoc lib/rnp/version.rb
-git commit -m 'Release 1.0.1'
-git tag v1.0.1
-gem build rnp
-gem push rnp-1.0.1.gem
+git tag v1.3.0
+git push origin v1.3.0
 ```
 
+. Follow the run. When it is green, the GitHub release carries the gems and
+  rubygems.org carries all nine variants.
+
+== Re-running a release
+
+`workflow_dispatch` on the tag's ref with `publish` set re-runs the publish
+step (and everything before it). A dispatch *without* `publish` builds and
+uploads the gem artifacts only - that is the way to try a release out, or to
+test a change to the pipeline, without publishing anything.
+
+== One-time maintainer setup
+
+* *RubyGems trusted publishing* - rubygems.org, gem `rnp`, Settings, Trusted
+  publishing: `rnpgp/ruby-rnp` at
+  `.github/workflows/test-and-release.yml`. This is why publishing lives in
+  that file; moving it to another workflow means updating the trusted
+  publisher first, or the release dies at the publish step.
+
+== Building the gems without releasing
+
+```
+bundle exec rake gem:native:arm64-darwin   # vendor + audit + package
+bundle exec rake audit:install             # clean GEM_HOME install + suite
+```
+
+See README.adoc for the audits and what each one proves.
