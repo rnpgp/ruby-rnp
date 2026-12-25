@@ -14,7 +14,11 @@
 # rspec failure tracking
 .rspec_status
 
-# native libs
+# native libs vendored by rake vendor:librnp (librnp, Botan, zlib, bzip2)
+# and the manifest written beside them; the .rb sources in the same
+# directory are tracked, of course.
 /lib/rnp/ffi/*.dll
 /lib/rnp/ffi/*.dylib
 /lib/rnp/ffi/*.so
+/lib/rnp/ffi/*.so.*
+/lib/rnp/ffi/VENDOR.txt

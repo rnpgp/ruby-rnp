@@ -1,153 +1,181 @@
 # frozen_string_literal: true
 
 require "fileutils"
+require "rubygems/package"
 require "rbconfig"
-require "tmpdir"
 
 require "rake/clean"
-require "rubygems/package_task"
 
-def libname
-  # Cross builds (rake-compiler-dock) run rake under a non-target ruby,
-  # where RbConfig reports the build host's OS; the workflow overrides the
-  # library name explicitly for those.
-  return ENV["RNP_LIBNAME"] if ENV["RNP_LIBNAME"]
-  case RbConfig::CONFIG["host_os"]
-  when /mswin|mingw|cygwin|windows/i
-    "librnp.dll"
-  when /linux|arch/i
-    "librnp.so"
-  when /darwin/i
-    "librnp.dylib"
-  else
-    raise "Unsupported Host OS: #{RbConfig::CONFIG['host_os']}"
-  end
+require_relative "audits"
+require_relative "vendor_librnp"
+
+# The platform set the release workflow builds, modelled on leptris-ruby:
+# every entry has a `gem:native:<platform>` task here and a build leg in
+# .github/workflows/test-and-release.yml. `any` is the pure-Ruby source gem.
+PLATFORMS = %w[
+  x86_64-linux
+  aarch64-linux
+  x86_64-linux-musl
+  aarch64-linux-musl
+  x86_64-darwin
+  arm64-darwin
+  x64-mingw-ucrt
+  aarch64-mingw-ucrt
+].freeze
+
+# Build roots whose absolute paths must not survive into a shipped binary
+# (the build checkout, the vendoring script's build tree and the prefixes
+# under it).
+def build_path_roots
+  workspace = File.expand_path("..", __dir__)
+  [workspace, File.join(workspace, "tmp", "native"), ENV.fetch("RNP_BUILD_ROOT", nil)].compact.uniq
 end
 
-# rnp moved its CI shell scripts from ci/ to ci-legacy/ without updating
-# their internal references, which still expect to be sourced as ci/...
-# from the repository root. Recreate the expected layout with symlinks.
-def setup_legacy_ci_scripts
-  {
-    "ci/main.sh" => "../ci-legacy/main.sh",
-    "ci/success.sh" => "../ci-legacy/success.sh",
-    "ci/env.inc.sh" => "../ci-legacy/env.inc.sh",
-    "ci/env-common.inc.sh" => "../ci-legacy/env-common.inc.sh",
-    "ci/env-linux.inc.sh" => "../ci-legacy/env-linux.inc.sh",
-    "ci/env-freebsd.inc.sh" => "../ci-legacy/env-freebsd.inc.sh",
-    "ci/utils.inc.sh" => "../ci-legacy/utils.inc.sh",
-    "ci/lib/install_functions.inc.sh" =>
-      "../../ci-legacy/lib/install_functions.inc.sh",
-    "ci/lib/cacheable_install_functions.inc.sh" =>
-      "../../ci-legacy/lib/cacheable_install_functions.inc.sh",
-  }.each do |link, target|
-    next if File.exist?(link)
-    FileUtils.mkdir_p(File.dirname(link))
-    FileUtils.ln_s(target, link)
-  end
+# ---- vendoring ----------------------------------------------------------
+
+desc "Build librnp + Botan and vendor the shared libraries into lib/rnp/ffi"
+task "vendor:librnp" do
+  ruby File.join(__dir__, "vendor_librnp.rb")
 end
 
-workspace = File.dirname(File.dirname(__FILE__))
-librnp_path = File.join(workspace, "tmp", "rnp")
+# ---- gem packaging -----------------------------------------------------
 
-desc "Build install-compilation gem"
-task "gem:native:any" do
-  sh "rake platform:any gem"
+# Each platform task packages in its own right (no Gem::PackageTask): the
+# bundler-generated `gem` task would otherwise build the source gem in the
+# same invocation, and a release leg must produce exactly one artifact.
+def package_gem(spec)
+  FileUtils.mkdir_p("pkg")
+  built = Gem::Package.build(spec)
+  FileUtils.mv(built, File.join("pkg", File.basename(built)))
+  File.join("pkg", File.basename(built))
 end
 
-desc "Build install-compilation gem"
-task "gem:native" do
-  sh "rake platform:native gem"
+def vendored_files
+  manifest = "lib/rnp/ffi/VENDOR.txt"
+  abort "platform gem: #{manifest} is missing - it is written by rake vendor:librnp" \
+    unless File.file?(manifest)
+
+  Audits.vendored_libraries + [manifest]
 end
 
-desc "Define the gem task to build on any platform (compile on install)"
+desc "Define and build the pure-Ruby (source) gem"
 task "platform:any" do
-  spec = Gem::Specification::load("rnp.gemspec").dup
-  task = Gem::PackageTask.new(spec)
-  task.define
+  spec = Gem::Specification.load("rnp.gemspec").dup
+  puts "built #{package_gem(spec)}"
 end
 
-desc "Define the gem task to build the platform gem (binary gem)"
-task "platform:native" => [:compile] do
-  platform = Gem::Platform.new(RUBY_PLATFORM)
-  platform.version = nil
-  spec = Gem::Specification::load("rnp.gemspec").dup
-  spec.platform = platform
-  spec.files += ["lib/rnp/ffi/#{libname}"]
-  spec.extensions = []
+PLATFORMS.each do |platform|
+  desc "Package the vendored libraries as a #{platform} gem (run vendor:librnp first)"
+  task "platform:#{platform}" do
+    files = vendored_files
+    abort "platform:#{platform}: nothing vendored in lib/rnp/ffi - run rake vendor:librnp" if files.empty?
 
-  task = Gem::PackageTask.new(spec)
-  task.define
-end
-
-# Build a precompiled (binary) gem for an explicit platform, without a
-# local compile step. Used by the rake-compiler-dock workflow
-# (.github/workflows/precompiled-gems.yml), which produces the vendored
-# librnp binary at lib/rnp/ffi/#{libname} beforehand.
-desc "Define the gem task to build a precompiled gem for RNP_GEM_PLATFORM"
-task "platform:precompiled" do
-  platform_name = ENV.fetch("RNP_GEM_PLATFORM") do
-    raise "Set RNP_GEM_PLATFORM (e.g. x86_64-linux, arm64-darwin, x64-mingw-ucrt)"
-  end
-  platform = Gem::Platform.new(platform_name)
-  platform.version = nil
-  spec = Gem::Specification::load("rnp.gemspec").dup
-  spec.platform = platform
-  spec.files += ["lib/rnp/ffi/#{libname}"]
-  spec.extensions = []
-
-  task = Gem::PackageTask.new(spec)
-  task.define
-end
-
-desc "Build precompiled gem for RNP_GEM_PLATFORM (vendor librnp first)"
-task "gem:precompiled" do
-  sh "rake platform:precompiled gem"
-end
-
-desc "Git clone rnp native library"
-task :rnp_git do
-  rev = ENV["RNP_VERSION"] || "main"
-  unless Dir.exist?(librnp_path)
-    system("git clone https://github.com/rnpgp/rnp -b #{rev} #{librnp_path}")
+    spec = Gem::Specification.load("rnp.gemspec").dup
+    spec.platform = Gem::Platform.new(platform)
+    spec.files += files
+    # A platform gem never rebuilds: the libraries are already in it.
+    spec.extensions = []
+    puts "built #{package_gem(spec)}"
   end
 
-  Dir.chdir(librnp_path) { system("git checkout #{rev}") }
+  desc "Vendor, audit and build the #{platform} gem"
+  task "gem:native:#{platform}" do
+    sh "rake vendor:librnp audit:linkage audit:symbols platform:#{platform}"
+  end
 end
 
-desc "Compile binary"
-task compile: [:rnp_git] do
-  Dir.mktmpdir do |tmp|
-    cache_dir = "installs"
-    rnp_install = File.join(workspace, "tmp", "rnp-install")
+desc "Build the pure-Ruby (source) gem"
+task "gem:native:any" => "platform:any"
 
-    build_env = {
-      "LOCAL_BUILDS" => File.join(workspace, "tmp", "builds"),
-      "CACHE_DIR" => cache_dir,
-      "LOCAL_INSTALLS" => tmp,
-      "BOTAN_INSTALL" => File.join(tmp, "botan-install"),
-      "JSONC_INSTALL" => File.join(tmp, "jsonc-install"),
-      "RNP_INSTALL" => rnp_install,
-      "USE_STATIC_DEPENDENCIES" => "yes",
-      "SKIP_TESTS" => "1",
-    }
+# ---- audits ------------------------------------------------------------
 
-    cache_path = File.join(workspace, "tmp", cache_dir)
-    FileUtils.mkdir_p(cache_path)
-    FileUtils.ln_s(cache_path, tmp)
-
-    Dir.chdir(librnp_path) do
-      ci_dir = Dir.exist?("ci-legacy") ? "ci-legacy" : "ci"
-      setup_legacy_ci_scripts if ci_dir == "ci-legacy"
-
-      system(build_env, "#{ci_dir}/install_noncacheable_dependencies.sh")
-      system(build_env, "#{ci_dir}/install_cacheable_dependencies.sh botan jsonc")
-      system(build_env, "#{ci_dir}/run.sh")
+namespace :audit do
+  desc "Fail when an FFI attachment has no symbol in the vendored librnp"
+  task :symbols do
+    # nm cannot read MSVC PE export tables, and the runner shells have no
+    # nm on PATH anyway; the darwin and linux legs enforce the mirror, and
+    # audit:install proves a Windows gem loads.
+    if Audits.windows?
+      puts "audit:symbols: skipped on Windows (PE export tables)"
+      next
     end
+    library = Audits.librnp_library
+    abort "audit:symbols: vendored librnp not found - run rake vendor:librnp" unless library
 
-    FileUtils.cp(File.join(rnp_install, "lib", libname), "lib/rnp/ffi/")
+    drift = Audits.symbol_drift(library)
+    stale = drift[:attached_but_not_exported]
+    unless stale.empty?
+      puts "attached but NOT exported (every one of these fails at load time):"
+      stale.each { |name| puts "  #{name}" }
+      abort "audit:symbols: stale attachments"
+    end
+    exported = Audits.exported_symbols(library)
+    unattached = drift[:exported_but_not_attached]
+    puts "audit:symbols: #{Audits.attached_symbols.length} attachments resolve " \
+         "against #{File.basename(library)} (#{exported.length} exported rnp_* symbols)"
+    unless unattached.empty?
+      # Informational: the binding attaches the surface the Ruby API uses,
+      # so a librnp release can widen the C surface without breaking it.
+      puts "audit:symbols: #{unattached.length} exported symbols have no attachment yet:"
+      unattached.each { |name| puts "  #{name}" }
+    end
   end
+
+  desc "Fail on non-relocatable or non-self-contained vendored libraries"
+  task :linkage do
+    vendored = Audits.vendored_libraries
+    abort "audit:linkage: nothing vendored in lib/rnp/ffi - run rake vendor:librnp" if vendored.empty?
+
+    # PE import tables need dumpbin, which no runner shell has on PATH; the
+    # install smoke (rakelib/gem_smoke.rb) proves a Windows gem instead.
+    if Audits.windows?
+      puts "audit:linkage: skipped on Windows (PE import tables); " \
+           "audit:install proves the gem"
+      next
+    end
+    problems = vendored.flat_map do |library|
+      Audits.linkage_problems(library, vendored) +
+        Audits.build_path_leaks(library, build_path_roots)
+    end
+    problems.each { |problem| puts "  #{problem}" }
+    abort "audit:linkage: #{problems.length} problem(s)" unless problems.empty?
+
+    puts "audit:linkage: #{vendored.length} vendored libraries relocatable and " \
+         "self-contained (#{vendored.map { |l| File.basename(l) }.join(', ')})"
+  end
+
+  desc "Audit pkg/*.gem for the packaging doctrine"
+  task :doctrine do
+    gems = Dir.glob("pkg/*.gem")
+    abort "audit:doctrine: no gems in pkg/ - build first (rake gem:native:<platform>)" if gems.empty?
+
+    gems.each do |gem|
+      problems = Audits.doctrine_problems(gem)
+      if problems.empty?
+        spec = Gem::Package.new(gem).spec
+        puts "audit:doctrine: #{File.basename(gem)} OK " \
+             "(#{spec.platform}, #{spec.files.length} files)"
+      else
+        abort "audit:doctrine: #{File.basename(gem)}: #{problems.join(', ')}"
+      end
+    end
+  end
+
+  desc "Install every built gem in a clean GEM_HOME and run the suite on it"
+  task :install do
+    gems = Dir.glob("pkg/*.gem")
+    abort "audit:install: no gems in pkg/ - build first (rake gem:native:<platform>)" if gems.empty?
+
+    gems.each { |gem| ruby File.join(__dir__, "gem_smoke.rb"), gem }
+  end
+
+  desc "Run every shipped-artifact audit"
+  task all: %i[linkage symbols doctrine install]
 end
 
 CLOBBER.include("pkg")
-CLEAN.include("lib/rnp/ffi/#{libname}")
+# The vendored libraries are build products; the Ruby sources that live
+# beside them are not, so the patterns stay explicit about extensions.
+CLEAN.include("lib/rnp/ffi/VENDOR.txt",
+              "lib/rnp/ffi/*.so", "lib/rnp/ffi/*.so.*",
+              "lib/rnp/ffi/*.dylib", "lib/rnp/ffi/*.dll")
