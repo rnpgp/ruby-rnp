@@ -10,9 +10,51 @@ require 'rnp/error'
 module LibRnp
   extend FFI::Library
 
-  LOCAL_LIBRNP = File.join(File.dirname(__FILE__), FFI.map_library_name("rnp")).freeze
+  # Directory the precompiled platform gems vendor their shared libraries
+  # into (librnp plus the dependencies it needs). The pure-Ruby gem leaves
+  # it holding nothing but this file.
+  VENDOR_DIR = File.dirname(File.expand_path(__FILE__)).freeze
 
-  ffi_lib [LOCAL_LIBRNP, "rnp-0", "rnp"]
+  # The names librnp is shipped under, most specific first: the Linux and
+  # macOS sonames (librnp.so.0 / librnp.0.dylib), the Windows DLL (rnp.dll,
+  # named librnp.dll by older builds) and the unversioned namelinks.
+  VENDORED_NAMES = %w[librnp.so.0 librnp.so librnp.0.dylib librnp.dylib
+                      rnp.dll librnp.dll].freeze
+
+  # Historical system soname, then the plain name: a source-gem install
+  # binds to a librnp provided by the system (see README.adoc).
+  SYSTEM_NAMES = %w[rnp-0 rnp].freeze
+
+  # Candidate libraries, in the order ffi_lib tries them:
+  #
+  #   1. RNP_LIB_PATH, when set - an explicit override, used by the test
+  #      suite to bind to an arbitrary librnp build
+  #   2. the libraries vendored into a platform gem (VENDOR_DIR)
+  #   3. the system librnp (a platform gem always resolves in 2, because
+  #      its own librnp is found by absolute path first)
+  def self.library_candidates
+    override = [ENV.fetch('RNP_LIB_PATH', nil)].compact
+    vendored = VENDORED_NAMES.map { |n| File.join(VENDOR_DIR, n) }
+                             .select { |p| File.file?(p) }
+    override + vendored + SYSTEM_NAMES
+  end
+
+  # Windows resolves a DLL's dependencies through the DLL search path, not
+  # through an rpath: put the vendored directory in front so a dependency
+  # shipped beside librnp.dll is found there. (The released gems link
+  # Botan/zlib/bzip2 statically, so this only matters for a locally built
+  # DLL - see rakelib/vendor_librnp.rb.)
+  if FFI::Platform::IS_WINDOWS
+    path = [VENDOR_DIR] + ENV['PATH'].to_s.split(File::PATH_SEPARATOR)
+    ENV['PATH'] = path.uniq.join(File::PATH_SEPARATOR)
+  end
+
+  ffi_lib library_candidates
+
+  # The library ffi_lib opened: the absolute path of a vendored library, or
+  # the plain name a system librnp was found under (or the RNP_LIB_PATH
+  # override). The first thing to look at when a load goes wrong.
+  LIBRNP_PATH = ffi_libraries.first&.name.to_s.freeze
 
   # some newer APIs that may not be present
   {
