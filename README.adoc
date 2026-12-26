@@ -10,9 +10,10 @@ Documentation is available on https://www.rubydoc.info/github/rnpgp/ruby-rnp/mai
 
 == Requirements
 
-Ruby 2.7 or newer, on any platform Ruby itself runs on. Ruby 4.1 is in the
-test matrix on Linux, macOS and Windows, together with 3.1 through 3.4 and
-`head`.
+Ruby 2.7 or newer, on any platform Ruby itself runs on. Ruby 4.1.0 final is
+in the test matrix on Linux and macOS, together with 3.1 through 3.4 and
+`head`; the Windows 4.1 leg is experimental until RubyInstaller publishes a
+4.1 build.
 
 The gem is FFI-based, so it never compiles at install time; what it needs is
 a `librnp` shared library to open, which it looks for in this order:
