@@ -157,6 +157,11 @@ jobs:
       shell: pwsh
       run: vcpkg install botan json-c bzip2 zlib getopt dirent --triplet x64-windows
 
+    # The ruby-rnp checkout comes first so the patch step below can read the
+    # patch file from this repository. rnp itself lands in rnp/.
+    - name: Checkout ruby-rnp
+      uses: actions/checkout@v4
+
     - name: Checkout rnp
       uses: actions/checkout@v4
       with:
@@ -164,6 +169,16 @@ jobs:
         path: rnp
         submodules: true
         ref: ${{ matrix.rnp }}
+
+    # rnp 0.18.1 predates rnp@82283888: Botan 3.13+ rejects RSA signatures
+    # and ciphertexts that are not exactly the modulus length, and OpenPGP
+    # MPIs strip leading zero bytes, so about 1/256 of RSA values is one byte
+    # short. The runners' Botan is newer (Homebrew 3.14, vcpkg 3.13), so the
+    # unpatched 0.18.1 legs fail at random; apply the upstream padding fix to
+    # that checkout so they test the bindings instead. Newer pins carry it.
+    - name: Backport the Botan 3.13 RSA padding fix to v0.18.1
+      if: matrix.rnp == 'v0.18.1'
+      run: git -C rnp apply "${{ github.workspace }}/.github/patches/rnp-0.18.1-botan313-rsa-padding.patch"
 
     - name: Configure rnp
       if: matrix.os != 'windows-latest'
@@ -220,9 +235,6 @@ jobs:
         Add-Content $env:GITHUB_PATH "$env:RUNNER_TEMP\librnp\bin"
         Add-Content $env:GITHUB_PATH "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows\bin"
         Add-Content $env:GITHUB_ENV "RNP_LIB_PATH=$env:RUNNER_TEMP\librnp\bin\rnp.dll"
-
-    - name: Checkout ruby-rnp
-      uses: actions/checkout@v4
 
     - name: Setup Ruby and bundle
       uses: ruby/setup-ruby@v1
