@@ -157,10 +157,12 @@ describe Rnp.method(:s2k_iterations),
   end
 
   it 'returns a higher iterations count for MD5 vs SM3' do
-    MSEC = 5
+    # A 5 ms budget is dominated by scheduler noise under CI load; 50 ms
+    # keeps the comparison about hash cost rather than about the machine.
+    msec = 50
     expect(
-      Rnp.s2k_iterations(hash: 'MD5', msec: MSEC)
-    ).to be > Rnp.s2k_iterations(hash: 'SM3', msec: MSEC)
+      Rnp.s2k_iterations(hash: 'MD5', msec: msec)
+    ).to be > Rnp.s2k_iterations(hash: 'SM3', msec: msec)
   end
 end
 
