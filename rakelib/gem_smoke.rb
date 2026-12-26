@@ -141,7 +141,7 @@ def install_gem(gem_path, original_gem_path, tmp)
   env = sanitized_env(gem_home,
                       [gem_home, original_gem_path].join(File::PATH_SEPARATOR))
   installed = ruby_exec(env, '-S', 'gem', 'install', '--local',
-                        '--install-dir', gem_home,
+                        '--install-dir', gem_home, '--ignore-dependencies',
                         File.expand_path(gem_path), '--no-document')
   abort 'install failed' unless installed
 

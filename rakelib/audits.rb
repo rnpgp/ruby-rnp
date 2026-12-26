@@ -153,7 +153,7 @@ module Audits
       # A path boundary, not a substring: a short workspace root such as
       # /work otherwise matches every source path containing "/work" (for
       # example src/lib/pubkey/workfactor.cpp).
-      pattern = /(?<![\w.-])#{Regexp.escape(root)}(?:\/|[\s"'`:]|\z)/
+      pattern = %r{(?<![\w.-])#{Regexp.escape(root)}(?:/|[\s"'`:]|\z)}
       found = strings.count { |line| line.match?(pattern) }
       found.positive? ? ["#{File.basename(library)}: embeds the build path #{root}"] : []
     end
