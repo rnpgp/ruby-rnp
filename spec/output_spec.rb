@@ -97,6 +97,7 @@ describe Rnp::Output.method(:to_file) do
     output = Rnp::Output.to_file(path)
     output.write('file contents')
     output.finish
+    output.close
     expect(File.read(path)).to eql 'file contents'
   end
 
@@ -111,6 +112,7 @@ describe Rnp::Output.method(:to_file) do
     output = Rnp::Output.to_file(path, overwrite: true)
     output.write('replaced')
     output.finish
+    output.close
     expect(File.read(path)).to eql 'replaced'
   end
 
@@ -131,7 +133,10 @@ describe Rnp::Output.instance_method(:pipe_from) do
 end
 
 describe Rnp::Output.method(:to_stdout),
-         skip: !LibRnp::HAVE_RNP_OUTPUT_TO_STDOUT do
+         skip: !LibRnp::HAVE_RNP_OUTPUT_TO_STDOUT || FFI::Platform::IS_WINDOWS do
+  # rnp_output_to_stdout writes through the process's C stdout handle, which
+  # Ruby's $stdout.reopen does not redirect on Windows; this capture cannot
+  # observe the write there.
   it 'writes to the standard output' do
     Tempfile.create('ruby-rnp-stdout') do |file|
       orig = $stdout.dup

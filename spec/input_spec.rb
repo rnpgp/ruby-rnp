@@ -13,6 +13,7 @@ describe Rnp::Input do
       Tempfile.create('ruby-rnp-stdin') do |file|
         file.write('stdin data')
         file.flush
+        file.close
         orig = $stdin.dup
         begin
           $stdin.reopen(file.path, 'r')

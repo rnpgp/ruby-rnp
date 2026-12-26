@@ -33,12 +33,14 @@ def sanitized_env(gem_home, gem_path)
     'DYLD_FALLBACK_LIBRARY_PATH' => nil,
     'BUNDLE_GEMFILE' => nil,
     'BUNDLE_BIN_PATH' => nil,
-    'RUBYOPT' => nil
+    'RUBYOPT' => nil,
+    'RUBYLIB' => nil,
+    'RUBYGEMS_GEMDEPS' => nil
   }
 end
 
-def ruby_capture(env, *args)
-  IO.popen(env, [RbConfig.ruby, *args], err: File::NULL, &:read)
+def ruby_capture(env, *args, chdir: nil)
+  IO.popen(env, [RbConfig.ruby, *args], err: File::NULL, chdir: chdir, &:read)
 end
 
 def ruby_exec(env, *args, chdir: nil)
@@ -139,6 +141,7 @@ def install_gem(gem_path, original_gem_path, tmp)
   env = sanitized_env(gem_home,
                       [gem_home, original_gem_path].join(File::PATH_SEPARATOR))
   installed = ruby_exec(env, '-S', 'gem', 'install', '--local',
+                        '--install-dir', gem_home, '--ignore-dependencies',
                         File.expand_path(gem_path), '--no-document')
   abort 'install failed' unless installed
 
@@ -147,8 +150,10 @@ end
 
 # The self-containment proof: no system librnp is reachable, and the library
 # dlopen actually opened - reported by ffi_libraries - is the gem's own.
-def prove_self_contained(env, gem_home)
-  reachable = ruby_capture(env, '-e', SYSTEM_LIBRNP_PROBE).to_s.include?('reachable')
+def prove_self_contained(env, gem_home, tmp)
+  # Run outside the checkout: a Windows Ruby can otherwise resolve the
+  # checkout's lib/rnp before the installed gem.
+  reachable = ruby_capture(env, '-e', SYSTEM_LIBRNP_PROBE, chdir: tmp).to_s.include?('reachable')
   if !reachable
     puts '   no system librnp is reachable - the gem is on its own'
   elsif ENV['RNP_SMOKE_ALLOW_SYSTEM_LIB'] == '1'
@@ -158,7 +163,7 @@ def prove_self_contained(env, gem_home)
           'cannot prove the gem is self-contained - remove it, or set ' \
           'RNP_SMOKE_ALLOW_SYSTEM_LIB=1 to accept a weaker proof'
   end
-  gem_dir, library, version = locate_loaded_gem(env)
+  gem_dir, library, version = locate_loaded_gem(env, tmp)
   puts "   gem:     #{gem_dir}"
   puts "   library: #{library}"
   puts "   librnp:  #{version}"
@@ -173,10 +178,10 @@ end
 
 # Which files did RubyGems and dlopen actually open? Anything but the
 # installed gem (this checkout, a bundler stub, a system librnp) voids it.
-def locate_loaded_gem(env)
+def locate_loaded_gem(env, tmp)
   report = 'require "rnp"; puts Gem.loaded_specs["rnp"].full_gem_path; ' \
            'puts LibRnp.ffi_libraries.first.name; puts Rnp.version_string_full'
-  ruby_capture(env, '-e', report).to_s.lines.map(&:strip)
+  ruby_capture(env, '-e', report, chdir: tmp).to_s.lines.map(&:strip)
 end
 
 # spec/ is copied out of the checkout so spec_helper's $LOAD_PATH entry
@@ -195,7 +200,7 @@ end
 
 Dir.mktmpdir('rnp-gem-smoke') do |tmp|
   env, gem_home = install_gem(gem_path, original_gem_path, tmp)
-  prove_self_contained(env, gem_home)
+  prove_self_contained(env, gem_home, tmp)
   run_installed_suite(env, rspec_bin, tmp)
   puts "== #{File.basename(gem_path)} passed the suite from a clean GEM_HOME"
 end
