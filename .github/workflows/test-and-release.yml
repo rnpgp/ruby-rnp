@@ -347,12 +347,12 @@ jobs:
           # Botan 3.14 needs GCC >= 11 or Clang >= 14; bullseye's GCC is 10,
           # but its clang-16 package builds and links Botan fine. Keep the
           # glibc 2.31 floor of the bullseye image.
-          apt-get install -y -qq build-essential cmake git curl python3 ca-certificates binutils clang-16 \
-            || apt-get install -y -qq --fix-missing build-essential cmake git curl python3 ca-certificates binutils clang-16
+          apt-get install -y -qq build-essential cmake git curl python3 ca-certificates binutils clang-16 zlib1g-dev libbz2-dev \
+            || apt-get install -y -qq --fix-missing build-essential cmake git curl python3 ca-certificates binutils clang-16 zlib1g-dev libbz2-dev
           export CC=clang-16 CXX=clang++-16 BOTAN_CC=clang BOTAN_CC_BIN=clang++-16
         else
           apt-get update -qq
-          apt-get install -y -qq build-essential cmake git curl python3 ca-certificates binutils
+          apt-get install -y -qq build-essential cmake git curl python3 ca-certificates binutils zlib1g-dev libbz2-dev
         fi
         git config --global --add safe.directory /work
         # librnp + Botan from source, vendored with RUNPATH=$ORIGIN and a
