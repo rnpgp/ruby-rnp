@@ -376,7 +376,7 @@ jobs:
       if: ${{ !matrix.container && runner.os != 'Windows' }}
       uses: ruby/setup-ruby@v1
       with:
-        ruby-version: ${{ matrix.ruby || '3.4' }}
+        ruby-version: ${{ matrix.ruby || '4.1' }}
         bundler-cache: true
 
     - name: Vendor, package, audit and smoke (macOS)
