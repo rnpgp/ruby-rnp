@@ -149,7 +149,12 @@ module Audits
     roots.flat_map do |root|
       next [] if root.to_s.empty?
 
-      found = strings.count { |line| line.include?(root) }
+      root = root.to_s.chomp('/')
+      # A path boundary, not a substring: a short workspace root such as
+      # /work otherwise matches every source path containing "/work" (for
+      # example src/lib/pubkey/workfactor.cpp).
+      pattern = /(?<![\w.-])#{Regexp.escape(root)}(?:\/|[\s"'`:]|\z)/
+      found = strings.count { |line| line.match?(pattern) }
       found.positive? ? ["#{File.basename(library)}: embeds the build path #{root}"] : []
     end
   end

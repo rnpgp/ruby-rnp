@@ -6,7 +6,8 @@ require 'spec_helper'
 
 describe Rnp.method(:default_homedir) do
   it 'returns the expected value' do
-    expect(Rnp.default_homedir).to eql "#{ENV['HOME']}/.rnp"
+    expected = File.expand_path(File.join(ENV.fetch('HOME'), '.rnp'))
+    expect(File.expand_path(Rnp.default_homedir)).to eql expected
   end
 end
 
