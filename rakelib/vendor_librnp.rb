@@ -236,6 +236,7 @@ class LibrnpVendorer
     args = ["--prefix=#{botan_prefix}", '--build-targets=shared',
             '--without-documentation', '--no-install-python-module']
     args << "--cc=#{ENV['BOTAN_CC']}" if ENV['BOTAN_CC']
+    args << "--cc-bin=#{ENV['BOTAN_CC_BIN']}" if ENV['BOTAN_CC_BIN']
     args << "--cpu=#{ENV['BOTAN_CPU']}" if ENV['BOTAN_CPU']
     args << "--os=#{ENV['BOTAN_OS']}" if ENV['BOTAN_OS']
     args << "--ldflags=#{linux_link_flags}" if platform == 'linux'
@@ -359,7 +360,7 @@ class LibrnpVendorer
     when 'windows'
       File.basename(path)
     else
-      sh_capture('readelf', '-d', path)[/SONAME \[(.+)\]/, 1]
+      sh_capture('readelf', '-d', path)[/SONAME.*?\[(.+)\]/, 1]
     end
   end
 
@@ -372,7 +373,7 @@ class LibrnpVendorer
                                      .reject { |name| name.start_with?('@rpath/librnp') }
                                      .map { |name| name.sub(%r{\A@rpath/}, '') }
     else
-      sh_capture('readelf', '-d', path).scan(/NEEDED \[(.+)\]/).flatten
+      sh_capture('readelf', '-d', path).scan(/NEEDED.*?\[(.+)\]/).flatten
     end
   end
 

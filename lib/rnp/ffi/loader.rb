@@ -38,12 +38,16 @@ module LibRnp
     # through an rpath: put the vendored directory in front so a dependency
     # shipped beside librnp.dll is found there. (The released gems link
     # Botan/zlib/bzip2 statically, so this only matters for a locally built
-    # DLL - see rakelib/vendor_librnp.rb.)
+    # DLL - see rakelib/vendor_librnp.rb.) A system librnp needs no change:
+    # leave PATH untouched so the caller's entries (the DLL and its
+    # dependencies on PATH) stay intact.
     def self.prepend_windows_path!
       return unless FFI::Platform::IS_WINDOWS
+      return unless VENDORED_NAMES.any? { |name| File.file?(File.join(VENDOR_DIR, name)) }
 
-      path = [VENDOR_DIR] + ENV.fetch('PATH', '').split(File::PATH_SEPARATOR)
-      ENV['PATH'] = path.uniq.join(File::PATH_SEPARATOR)
+      key = ENV.keys.find { |name| name.casecmp?('PATH') } || 'PATH'
+      path = [VENDOR_DIR] + ENV.fetch(key, '').split(File::PATH_SEPARATOR)
+      ENV[key] = path.uniq.join(File::PATH_SEPARATOR)
     end
 
     def self.load!
