@@ -188,10 +188,17 @@ jobs:
       if: matrix.os != 'windows-latest'
       run:  cmake --build rnp/build
 
+    # Only the library is built and installed here: the bindings load librnp
+    # and never run the CLI tools, which rnp's own CI covers. That also keeps
+    # a tag that cannot build one of its tools on this platform testable -
+    # v0.19.0-rc.2's rnpsop has no MSVC dirent include path (main fixed it
+    # after the tag was cut). The runtime component is the DLL; on Unix it
+    # would leave out the namelink the loader looks for, so the full install
+    # stays there.
     - name: Build rnp (Windows)
       if: matrix.os == 'windows-latest'
       shell: pwsh
-      run: cmake --build rnp/build --config Release
+      run: cmake --build rnp/build --config Release --target librnp
 
     - name: Install rnp
       if: matrix.os != 'windows-latest'
@@ -208,7 +215,7 @@ jobs:
       if: matrix.os == 'windows-latest'
       shell: pwsh
       run: |
-        cmake --install rnp/build --prefix "$env:RUNNER_TEMP\librnp"
+        cmake --install rnp/build --prefix "$env:RUNNER_TEMP\librnp" --component runtime
         Copy-Item "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows\bin\*.dll" "$env:RUNNER_TEMP\librnp\bin"
         Add-Content $env:GITHUB_PATH "$env:RUNNER_TEMP\librnp\bin"
         Add-Content $env:GITHUB_PATH "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows\bin"
