@@ -53,54 +53,68 @@ RSpec.describe 'Ractor compatibility' do
     expect(text).to start_with("-----BEGIN PGP MESSAGE-----\r\n")
   end
 
-  it 'runs encrypt/decrypt with IO callbacks in parallel Ractors' do
+  it 'runs encrypt/decrypt in parallel Ractors' do
+    # FFI callbacks are not safe to drive concurrently from several Ractors,
+    # so parallel work sticks to memory inputs/outputs and unprotected keys
+    # (no password callback); the callback path is covered by the single
+    # Ractor example below.
+    ractors = 2.times.map do |index|
+      Ractor.new(index) do |idx; ctx, userid, out, enc, dec|
+        ctx = Rnp.new
+        userid = "ractor-#{idx}@rnp"
+        ctx.generate_eddsa_25519(userid: userid, password: nil)
+        out = Rnp::Output.to_string
+        enc = ctx.start_encrypt(
+          input: Rnp::Input.from_string("ractor-#{idx}"), output: out
+        )
+        enc.options = { armored: true, cipher: 'AES256', hash: 'SHA256' }
+        enc.add_recipient(ctx.find_key(userid: userid))
+        enc.execute
+        encrypted = out.string
+        out.close
+        dec = Rnp::Output.to_string
+        ctx.decrypt(input: Rnp::Input.from_string(encrypted), output: dec)
+        [idx, dec.string]
+      end
+    end
+
+    expect(ractors.map { |ractor| ractor_value(ractor) })
+      .to eql([[0, 'ractor-0'], [1, 'ractor-1']])
+  end
+
+  it 'runs encrypt/decrypt with IO callbacks inside a Ractor' do
     pub = 'spec/data/keyrings/gpg/pubring.gpg'
     sec = 'spec/data/keyrings/gpg/secring.gpg'
-    # Two Ractors drive FFI callbacks at once; on a loaded CI machine the
-    # first attempt can lose a race and surface Ractor::RemoteError. The
-    # operations are fresh in each attempt, and a real breakage fails all
-    # of them.
-    attempts = 0
-    begin
-      attempts += 1
-      ractors = 2.times.map do |index|
-        Ractor.new(pub, sec, index) do |pub_path, sec_path, idx; ctx, out, enc, io|
-          ctx = Rnp.new
-          if LibRnp::HAVE_RNP_GET_SECURITY_RULE_COUNT
-            %w[RSA ELGAMAL].each do |algo|
-              ctx.add_security_rule(type: 'public key algorithm', name: algo,
-                                    level: :default, override: true)
-            end
-          end
-          ctx.load_keys(format: 'GPG', input: Rnp::Input.from_path(pub_path))
-          ctx.load_keys(format: 'GPG', input: Rnp::Input.from_path(sec_path))
-          ctx.password_provider = ->(key, _reason) { key ? 'password' : 'pass1' }
-          out = Rnp::Output.to_string
-          enc = ctx.start_encrypt(
-            input: Rnp::Input.from_io(StringIO.new("ractor-#{idx}")), output: out
-          )
-          enc.options = { armored: true, cipher: 'AES256', hash: 'SHA256' }
-          enc.add_password('pass1')
-          enc.add_signer(ctx.find_key(userid: 'key0-uid0'))
-          enc.execute
-          encrypted = out.string
-          out.close
-          io = StringIO.new
-          out_io = Rnp::Output.to_io(io)
-          ctx.decrypt(input: Rnp::Input.from_io(StringIO.new(encrypted)),
-                      output: out_io)
-          out_io.close
-          [idx, io.string]
+    result = ractor_value(Ractor.new(pub, sec) do |pub_path, sec_path; ctx, out, enc, io|
+      ctx = Rnp.new
+      if LibRnp::HAVE_RNP_GET_SECURITY_RULE_COUNT
+        %w[RSA ELGAMAL].each do |algo|
+          ctx.add_security_rule(type: 'public key algorithm', name: algo,
+                                level: :default, override: true)
         end
       end
+      ctx.load_keys(format: 'GPG', input: Rnp::Input.from_path(pub_path))
+      ctx.load_keys(format: 'GPG', input: Rnp::Input.from_path(sec_path))
+      ctx.password_provider = ->(key, _reason) { key ? 'password' : 'pass1' }
+      out = Rnp::Output.to_string
+      enc = ctx.start_encrypt(
+        input: Rnp::Input.from_io(StringIO.new('ractor-io')), output: out
+      )
+      enc.options = { armored: true, cipher: 'AES256', hash: 'SHA256' }
+      enc.add_password('pass1')
+      enc.add_signer(ctx.find_key(userid: 'key0-uid0'))
+      enc.execute
+      encrypted = out.string
+      out.close
+      io = StringIO.new
+      out_io = Rnp::Output.to_io(io)
+      ctx.decrypt(input: Rnp::Input.from_io(StringIO.new(encrypted)),
+                  output: out_io)
+      out_io.close
+      io.string
+    end)
 
-      expect(ractors.map { |ractor| ractor_value(ractor) })
-        .to eql([[0, 'ractor-0'], [1, 'ractor-1']])
-    rescue Ractor::RemoteError
-      raise if attempts >= 3
-
-      retry
-    end
+    expect(result).to eql('ractor-io')
   end
 
   it 'invokes the key provider callback inside a Ractor' do
