@@ -83,9 +83,13 @@ RSpec.describe 'Ractor compatibility' do
           enc.add_password('pass1')
           enc.add_signer(ctx.find_key(userid: 'key0-uid0'))
           enc.execute
+          encrypted = out.string
+          out.close
           io = StringIO.new
-          ctx.decrypt(input: Rnp::Input.from_io(StringIO.new(out.string)),
-                      output: Rnp::Output.to_io(io))
+          out_io = Rnp::Output.to_io(io)
+          ctx.decrypt(input: Rnp::Input.from_io(StringIO.new(encrypted)),
+                      output: out_io)
+          out_io.close
           [idx, io.string]
         end
       end
