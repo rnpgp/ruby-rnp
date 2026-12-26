@@ -97,6 +97,7 @@ describe Rnp::Output.method(:to_file) do
     output = Rnp::Output.to_file(path)
     output.write('file contents')
     output.finish
+    output.close
     expect(File.read(path)).to eql 'file contents'
   end
 
@@ -111,6 +112,7 @@ describe Rnp::Output.method(:to_file) do
     output = Rnp::Output.to_file(path, overwrite: true)
     output.write('replaced')
     output.finish
+    output.close
     expect(File.read(path)).to eql 'replaced'
   end
 

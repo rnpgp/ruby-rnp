@@ -222,6 +222,17 @@ class Rnp
       Rnp.call_ffi(:rnp_output_finish, @ptr)
     end
 
+    # Finish and destroy the output, releasing its file handle and other
+    # resources immediately. The output must not be used afterwards.
+    #
+    # @return [void]
+    def close
+      return unless @ptr
+
+      @ptr.free
+      @ptr = nil
+    end
+
     # Read all data from the input and write it to this output.
     #
     # @param input [Input] the input to read from

@@ -8,6 +8,7 @@ require 'spec_helper'
 RSpec.describe 'Ractor compatibility' do
   before do
     skip 'Ractor is not available on this Ruby' unless defined?(Ractor)
+    skip 'Ractor is not supported on Windows' if FFI::Platform::IS_WINDOWS
   end
 
   def ractor_value(ractor)
