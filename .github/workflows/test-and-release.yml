@@ -110,10 +110,10 @@ jobs:
         os: [ 'ubuntu-latest', 'macos-latest', 'windows-latest' ]
         # 4.1 is current (released 2026-12-25); 3.1 is the oldest Ruby the
         # development dependencies still install on. ruby/setup-ruby@v1
-        # provides 4.1.0 final on Linux and macOS (v1.350.1+), so it is never
-        # pinned to a specific release. RubyInstaller has no 4.1 build yet,
-        # so the single Windows leg stays experimental - drop the flag when
-        # it does.
+        # ships Ruby 4.1.0 final on Linux and macOS and stays on the floating
+        # v1 tag, never pinned to a specific release. RubyInstaller has no
+        # 4.1 build yet, so the single Windows leg stays experimental - drop
+        # the flag when it does.
         ruby: [ '3.1', '3.2', '3.3', '3.4', '4.1', 'head' ]
         rnp: ${{ fromJson(needs.prepare.outputs.matrix) }}
         env: [ { COVERAGE: false } ]
