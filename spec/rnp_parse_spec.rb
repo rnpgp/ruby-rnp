@@ -42,7 +42,7 @@ describe Rnp.method(:parse),
 
     it "has the correct data values" do
       expect(pkt["version"]).to be 4
-      expect(pkt["creation time"]).to be 1500569896
+      expect(pkt["creation time"]).to eq 1500569896
       expect(pkt["algorithm"]).to be 1
       expect(pkt["algorithm.str"].include?("RSA")).to be true
       expect(pkt["material"]["n.bits"]).to be 1024
@@ -88,7 +88,7 @@ describe Rnp.method(:parse),
         expect(subpkt["length"]).to be 4
         expect(subpkt["hashed"]).to be true
         expect(subpkt["critical"]).to be false
-        expect(subpkt["creation time"]).to be 1500569896
+        expect(subpkt["creation time"]).to eq 1500569896
       end
     end
 

@@ -18,6 +18,9 @@
 * Resolve the library to bind through `RNP_LIB_PATH` or the gem's own
   `lib/rnp/ffi` directory before falling back to a system librnp, and
   expose what was opened as `LibRnp::LIBRNP_PATH`
+* Add `Rnp::Output#close` to finish and destroy an output immediately;
+  on Windows a finished file output keeps its handle until destroyed, so
+  close it before reading the file
 
 === 1.2.1 [21-12-2026]
 * Expose security-rule enumeration, FIPS-mode query, and
