@@ -199,15 +199,20 @@ jobs:
 
     - name: Install rnp (Windows)
       # No sudo on Windows; install to a prefix on PATH instead. The ffi
-      # loader (lib/rnp/ffi/librnp.rb, candidates "rnp-0"/"rnp") resolves the
+      # loader (lib/rnp/ffi/loader.rb, candidates "rnp-0"/"rnp") resolves the
       # DLL through the DLL search path, so both the librnp install bin/
-      # and the vcpkg runtime bin/ (botan, json-c DLLs) go on PATH.
+      # and the vcpkg runtime bin/ (botan, bzip2, zlib DLLs) go on PATH. The
+      # absolute path is also handed over through RNP_LIB_PATH, and the vcpkg
+      # DLLs are copied beside rnp.dll, so the load cannot depend on PATH
+      # alone.
       if: matrix.os == 'windows-latest'
       shell: pwsh
       run: |
         cmake --install rnp/build --prefix "$env:RUNNER_TEMP\librnp"
+        Copy-Item "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows\bin\*.dll" "$env:RUNNER_TEMP\librnp\bin"
         Add-Content $env:GITHUB_PATH "$env:RUNNER_TEMP\librnp\bin"
         Add-Content $env:GITHUB_PATH "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows\bin"
+        Add-Content $env:GITHUB_ENV "RNP_LIB_PATH=$env:RUNNER_TEMP\librnp\bin\rnp.dll"
 
     - name: Checkout ruby-rnp
       uses: actions/checkout@v4
@@ -327,7 +332,8 @@ jobs:
         # Build dependencies only: nothing here reaches the gem except the
         # libraries vendor_librnp.rb copies deliberately.
         if [ -f /etc/alpine-release ]; then
-          apk add --no-cache build-base cmake git curl python3 bash binutils linux-headers
+          apk add --no-cache build-base cmake git curl python3 bash binutils linux-headers \
+            zlib-dev bzip2-dev
         elif [ "$( . /etc/os-release && echo "${VERSION_CODENAME:-}" )" = "bullseye" ]; then
           # bullseye went EOL (Aug 2026): deb.debian.org froze main at the
           # last point release while the image carries newer security-pool
@@ -338,8 +344,12 @@ jobs:
             > /etc/apt/sources.list
           rm -f /etc/apt/sources.list.d/*.list
           apt-get -o Acquire::Check-Valid-Until=false update -qq
-          apt-get install -y -qq build-essential cmake git curl python3 ca-certificates binutils \
-            || apt-get install -y -qq --fix-missing build-essential cmake git curl python3 ca-certificates binutils
+          # Botan 3.14 needs GCC >= 11 or Clang >= 14; bullseye's GCC is 10,
+          # but its clang-16 package builds and links Botan fine. Keep the
+          # glibc 2.31 floor of the bullseye image.
+          apt-get install -y -qq build-essential cmake git curl python3 ca-certificates binutils clang-16 \
+            || apt-get install -y -qq --fix-missing build-essential cmake git curl python3 ca-certificates binutils clang-16
+          export CC=clang-16 CXX=clang++-16 BOTAN_CC=clang BOTAN_CC_BIN=clang++-16
         else
           apt-get update -qq
           apt-get install -y -qq build-essential cmake git curl python3 ca-certificates binutils
@@ -421,7 +431,7 @@ jobs:
       run: |
         set -eux
         export BOTAN_PREFIX="${VCPKG_INSTALLATION_ROOT}/installed/${{ matrix.triplet }}"
-        export RNP_CMAKE_EXTRA="-DCMAKE_TOOLCHAIN_FILE=${VCPKG_INSTALLATION_ROOT}/scripts/buildsystems/vcpkg.cmake -DVCPKG_TARGET_TRIPLET=${{ matrix.triplet }} -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded"
+        export RNP_CMAKE_EXTRA="-DCMAKE_TOOLCHAIN_FILE=${VCPKG_INSTALLATION_ROOT}/scripts/buildsystems/vcpkg.cmake -DVCPKG_TARGET_TRIPLET=${{ matrix.triplet }} -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DCMAKE_CXX_FLAGS=/DBOTAN_DLL="
         ruby rakelib/vendor_librnp.rb
 
     - name: Package, audit and smoke (Windows)
