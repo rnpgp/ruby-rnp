@@ -2,7 +2,32 @@
 
 # (c) 2018-2020 Ribose Inc.
 
+require 'ffi'
+
 module LibRnp
+  # rnp_entropy_encoding_params_t of librnp 0.19.0. Nil pointer fields select
+  # the library defaults. The character strings are assigned as
+  # FFI::MemoryPointer instances, which the caller has to keep alive while
+  # the struct is in use.
+  class EntropyEncodingParams < FFI::Struct
+    layout :alphabet, :pointer,
+           :entropy_bits, :size_t,
+           :group_size, :size_t,
+           :disable_group_ids, :bool,
+           :disable_checksum, :bool,
+           :checksum_bits, :size_t,
+           :checksum_id, :char,
+           :separator, :pointer
+  end
+
+  # rnp_backup_archive_params_t of librnp 0.19.0. Nil pointer fields select
+  # the library defaults.
+  class BackupArchiveParams < FFI::Struct
+    layout :hash, :pointer,
+           :cipher, :pointer,
+           :aead, :pointer
+  end
+
   # Attaches the librnp FFI functions that may be absent from an older
   # library. A missing function is replaced by a stub that raises
   # Rnp::FeatureNotAvailableError, and every entry publishes a
@@ -250,7 +275,18 @@ module LibRnp
       rnp_op_generate_set_v6_key: [%i[pointer], :uint32],
       rnp_op_encrypt_enable_pkesk_v6: [%i[pointer], :uint32],
       rnp_op_encrypt_enable_skesk_v6: [%i[pointer], :uint32],
-      rnp_op_encrypt_prefer_pqc_enc_subkey: [%i[pointer], :uint32]
+      rnp_op_encrypt_prefer_pqc_enc_subkey: [%i[pointer], :uint32],
+      # librnp 0.19.0: decompression limit of verification, human-readable
+      # entropy encoding and signed-and-encrypted backup archives
+      rnp_op_verify_set_output_limit: [%i[pointer uint64], :uint32],
+      rnp_backup_archive_create: [
+        %i[pointer pointer size_t pointer pointer pointer pointer], :uint32
+      ],
+      rnp_backup_archive_load: [%i[pointer pointer pointer pointer], :uint32],
+      rnp_entropy_encode_human_readable: [%i[pointer pointer pointer pointer],
+                                          :uint32],
+      rnp_entropy_decode_human_readable: [%i[string pointer pointer], :uint32],
+      rnp_entropy_encoding_validate: [%i[string pointer], :uint32]
     }.freeze
 
     def self.attach!
