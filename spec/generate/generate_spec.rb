@@ -365,7 +365,16 @@ describe Rnp::Generate.instance_method(:request_password=),
     op = rnp.start_generate(type: "RSA")
     op.bits = 1024
     op.userid = "protected-gen"
-    op.request_password = true
+    begin
+      op.request_password = true
+    rescue Rnp::Error => e
+      # librnp main reports Not supported instead of silently generating an
+      # unprotected key; the API is deprecated there in favour of an explicit
+      # protection password
+      skip "request_password= is not supported by this librnp" \
+        if e.rc == LibRnp::RNP_ERROR_NOT_SUPPORTED
+      raise
+    end
     op.execute
     expect(op.key.protected?).to be true
     expect(op.key.unlock("gen-password").locked?).to be false
