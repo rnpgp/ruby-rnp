@@ -28,6 +28,9 @@ name: test-and-release
 #
 #   build-and-test      the suite against librnp v0.18.1, the NATIVE_PINS pin
 #                       and the rnp main branch, on every supported Ruby
+#   pqc                 the suite against the NATIVE_PINS librnp built with
+#                       post-quantum cryptography and the crypto refresh, on a
+#                       minimized Botan 3 built from source
 #   build-precompiled   one self-contained gem per platform - librnp, Botan
 #                       and the small libraries a base image may lack,
 #                       vendored with a relative run path - each one
@@ -81,6 +84,7 @@ jobs:
       matrix: ${{ steps.matrix.outputs.matrix }}
       coverage: ${{ steps.matrix.outputs.coverage }}
       librnp_pin: ${{ steps.pins.outputs.librnp }}
+      botan_pin: ${{ steps.pins.outputs.botan }}
     steps:
     - name: Checkout ruby-rnp
       uses: actions/checkout@v4
@@ -89,7 +93,9 @@ jobs:
     # the test matrix and every precompiled leg read it from here.
     - name: Read the native pins
       id: pins
-      run: echo "librnp=$(grep '^librnp=' NATIVE_PINS | cut -d= -f2)" >> "$GITHUB_OUTPUT"
+      run: |
+        echo "librnp=$(grep '^librnp=' NATIVE_PINS | cut -d= -f2)" >> "$GITHUB_OUTPUT"
+        echo "botan=$(grep '^botan=' NATIVE_PINS | cut -d= -f2)" >> "$GITHUB_OUTPUT"
 
     - name: Setup test matrix
       id: matrix
@@ -254,6 +260,104 @@ jobs:
         # no CODECOV_TOKEN secret exists yet; don't fail CI until one is added
         # (the repo's protected main branch makes uploads require a token)
         fail_ci_if_error: false
+
+  # ---- post-quantum cryptography -----------------------------------------
+  #
+  # Post-quantum cryptography and the crypto refresh of RFC 9580 need a librnp
+  # build with -DENABLE_PQC=On -DENABLE_CRYPTO_REFRESH=On and Botan 3.10 or
+  # newer with the ML-KEM, ML-DSA and SLH-DSA modules. The runners' Botan
+  # packages do not guarantee those modules, so this job builds Botan from
+  # source with the minimized module list of the librnp pin
+  # (ci/botan3-pqc-modules) and runs the suite against it.
+  pqc:
+    name: librnp pin with post-quantum cryptography (Botan ${{ needs.prepare.outputs.botan_pin }})
+    needs: prepare
+    runs-on: ubuntu-latest
+    env:
+      LD_LIBRARY_PATH: /usr/local/lib
+      BOTAN_VERSION: ${{ needs.prepare.outputs.botan_pin }}
+    steps:
+    - name: Install packages Ubuntu
+      run: |
+        sudo apt-get update
+        sudo apt-get install cmake libjson-c-dev libbz2-dev zlib1g-dev
+
+    - name: Checkout ruby-rnp
+      uses: actions/checkout@v4
+
+    - name: Checkout rnp
+      uses: actions/checkout@v4
+      with:
+        repository: rnpgp/rnp
+        path: rnp
+        submodules: true
+        ref: ${{ needs.prepare.outputs.librnp_pin }}
+
+    - name: Record the librnp commit
+      run: |
+        echo "librnp ref: ${{ needs.prepare.outputs.librnp_pin }}"
+        git -C rnp rev-parse HEAD
+
+    - name: Set the Botan prefix
+      run: echo "BOTAN_PREFIX=$RUNNER_TEMP/botan-${BOTAN_VERSION}" >> "$GITHUB_ENV"
+
+    - name: Cache Botan
+      id: botan-cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ env.BOTAN_PREFIX }}
+        key: botan-${{ env.BOTAN_VERSION }}-${{ hashFiles('rnp/ci/botan3-pqc-modules') }}
+
+    # Botan is built from source with the minimized module list of the librnp
+    # pin, as ci/build_prebuilt.sh of librnp does. configure.py builds in the
+    # current directory, so the module list is read before changing into the
+    # unpacked Botan tree.
+    - name: Build Botan
+      if: steps.botan-cache.outputs.cache-hit != 'true'
+      run: |
+        curl -sSfL -o "$RUNNER_TEMP/Botan-$BOTAN_VERSION.tar.xz" \
+          "https://botan.randombit.net/releases/Botan-$BOTAN_VERSION.tar.xz"
+        tar xJf "$RUNNER_TEMP/Botan-$BOTAN_VERSION.tar.xz" -C "$RUNNER_TEMP"
+        modules="$(tr '\n' ',' < rnp/ci/botan3-pqc-modules | sed 's/,$//')"
+        cd "$RUNNER_TEMP/Botan-$BOTAN_VERSION"
+        python3 configure.py \
+          --cc-abi-flags="-O2 -fPIC" \
+          --build-targets=static \
+          --disable-shared-library \
+          --without-documentation \
+          --minimized-build \
+          --enable-modules="$modules" \
+          --prefix="$BOTAN_PREFIX"
+        make -j3
+        make install
+
+    - name: Configure rnp
+      run: |
+        cmake -B rnp/build -DBUILD_TESTING=OFF -DENABLE_DOC=OFF -DBUILD_SHARED_LIBS=ON \
+          -DCRYPTO_BACKEND=botan3 -DCMAKE_PREFIX_PATH="$BOTAN_PREFIX" \
+          -DENABLE_PQC=On -DENABLE_CRYPTO_REFRESH=On rnp
+
+    - name: Build rnp
+      run: cmake --build rnp/build --parallel 3
+
+    - name: Install rnp
+      run: |
+        sudo cmake --install rnp/build
+        sudo ldconfig
+
+    - name: Setup Ruby and bundle
+      uses: ruby/setup-ruby@v1
+      with:
+        ruby-version: '4.1'
+        bundler-cache: true
+
+    - name: Show the librnp build and its post-quantum algorithms
+      run: |
+        rnpkeys --version
+        bundle exec ruby -Ilib -e 'require "rnp"; puts Rnp.version_string_full; p Rnp.supported_features("public key algorithm")'
+
+    - name: Test
+      run: bundle exec rake
 
   # ---- the precompiled platform gems -------------------------------------
   #
@@ -521,7 +625,7 @@ jobs:
 
   # ---- attach and publish ------------------------------------------------
   release:
-    needs: [build-and-test, build-precompiled, smoke-ruby-versions]
+    needs: [build-and-test, pqc, build-precompiled, smoke-ruby-versions]
     if: >-
       startsWith(github.ref, 'refs/tags/v') &&
       (github.event_name == 'push' || inputs.publish == true)
