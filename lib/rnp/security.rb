@@ -148,9 +148,11 @@ class Rnp
   # {#security_rule_count} to enumerate all rules.
   #
   # @param index [Integer] the 0-based rule index
-  # @return [Hash<Symbol, Object>] a hash with :type (the feature type
-  #   string accepted by {#add_security_rule}), :name, :flags, :from and
-  #   :level keys
+  # @return [Hash<Symbol, Object>] a hash with :type, :name, :flags, :from
+  #   and :level keys. :type is the feature type string accepted by
+  #   {#add_security_rule} for hash, symmetric and public-key rules; rules
+  #   of the other types (integrity, aead, s2k) keep the rule-table type
+  #   name
   def security_rule_at(index)
     ptype = FFI::MemoryPointer.new(:pointer)
     pname = FFI::MemoryPointer.new(:pointer)

@@ -300,7 +300,10 @@ describe Rnp.instance_method(:start_generate_subkey),
     end
   end
 
-  context "ECDSA + ECDH" do
+  # a minimized Botan build, as ci/botan3-pqc-modules of librnp defines one,
+  # does not provide the brainpool curves
+  context "ECDSA + ECDH",
+          skip: !Rnp.supports?("elliptic curve", "brainpoolP256r1") do
     before(:all) do
       @rnp = Rnp.new
       @primary = @rnp.generate(type: "ECDSA", curve: "secp256k1",
@@ -362,7 +365,16 @@ describe Rnp::Generate.instance_method(:request_password=),
     op = rnp.start_generate(type: "RSA")
     op.bits = 1024
     op.userid = "protected-gen"
-    op.request_password = true
+    begin
+      op.request_password = true
+    rescue Rnp::Error => e
+      # librnp main reports Not supported instead of silently generating an
+      # unprotected key; the API is deprecated there in favour of an explicit
+      # protection password
+      skip "request_password= is not supported by this librnp" \
+        if e.rc == LibRnp::RNP_ERROR_NOT_SUPPORTED
+      raise
+    end
     op.execute
     expect(op.key.protected?).to be true
     expect(op.key.unlock("gen-password").locked?).to be false

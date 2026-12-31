@@ -38,14 +38,18 @@ module Audits
 
   # ---- symbols -----------------------------------------------------------
 
-  # Both attachment styles in lib/rnp/ffi/librnp.rb: the version-gated hash
-  # (soft-attached, absent symbols raise Rnp::FeatureNotAvailableError) and
-  # the direct attach_function calls (hard-attached, absent symbols make
-  # the whole gem fail to load).
+  # Both attachment styles in lib/rnp/ffi (librnp.rb and the optional table
+  # in optional.rb): the optional hash (soft-attached, absent symbols raise
+  # Rnp::FeatureNotAvailableError) and the direct attach_function calls
+  # (hard-attached, absent symbols make the whole gem fail to load).
   def self.attached_symbols
-    source = File.read('lib/rnp/ffi/librnp.rb')
-    gated = source.scan(/^\s{4}(rnp_[a-z_0-9]+):\s*\[/).flatten
-    direct = source.scan(/attach_function :(rnp_[a-z_0-9]+)/).flatten
+    sources = Dir.glob('lib/rnp/ffi/*.rb').sort.map { |path| File.read(path) }
+    gated = sources.flat_map do |source|
+      source.scan(/^\s+(rnp_[a-z_0-9]+):\s*\[/).flatten
+    end
+    direct = sources.flat_map do |source|
+      source.scan(/attach_function :(rnp_[a-z_0-9]+)/).flatten
+    end
     (gated + direct).uniq.sort
   end
 

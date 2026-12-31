@@ -249,8 +249,11 @@ describe Rnp::Signature do
       it 'exports a binary signature' do
         exported = sig.export(armored: false)
         expect(exported.encoding).to eql Encoding::BINARY
-        # a signature packet (old format, tag 2)
-        expect(exported.getbyte(0) & 0x3F).to eql 2
+        # a signature packet, tag 2: librnp preserves the header format of a
+        # packet it read, so accept both the old and the new packet header
+        header = exported.getbyte(0)
+        tag = header.nobits?(0x40) ? (header >> 2) & 0x0F : header & 0x3F
+        expect(tag).to be 2
       end
     end
   end
