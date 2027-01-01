@@ -133,8 +133,7 @@ class Rnp
     # @return [void]
     def add_userid(userid, hash: nil, expiration_time: 0, key_flags: 0,
                    primary: false)
-      Rnp.call_ffi(:rnp_key_add_uid, @ptr, userid, hash, expiration_time,
-                   key_flags, primary)
+      Rnp.call_ffi(:rnp_key_add_uid, @ptr, userid, hash, Rnp.uint32_seconds(expiration_time), key_flags, primary)
     end
 
     # Returns true if the key is currently locked.
@@ -676,7 +675,7 @@ class Rnp
     #   from the key creation time (0 if the key doesn't expire)
     # @return [void]
     def set_expiration(seconds)
-      Rnp.call_ffi(:rnp_key_set_expiration, @ptr, seconds)
+      Rnp.call_ffi(:rnp_key_set_expiration, @ptr, Rnp.uint32_seconds(seconds, 'seconds'))
     end
 
     # Get the default key for the specified usage. Accepts a primary key

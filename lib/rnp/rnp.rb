@@ -10,6 +10,7 @@ require 'rnp/error'
 require 'rnp/ffi/librnp'
 require 'rnp/utils'
 require 'rnp/key'
+require 'rnp/key_collection'
 require 'rnp/op/sign'
 require 'rnp/op/verify'
 require 'rnp/op/encrypt'
@@ -110,7 +111,7 @@ class Rnp
   # @param description [String, Hash]
   # @return [Hash<Symbol, Key>] a hash containing the generated key(s)
   def generate_key(description)
-    description = JSON.generate(description) unless description.is_a?(String)
+    description = Rnp.generate_key_json(description)
     pptr = FFI::MemoryPointer.new(:pointer)
     Rnp.call_ffi(:rnp_generate_key_json, @ptr, description, pptr)
     begin
