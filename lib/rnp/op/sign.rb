@@ -158,12 +158,11 @@ class Rnp
         Rnp.call_ffi(:rnp_op_sign_signature_set_creation_time, psig,
                      creation_time)
       end
-      unless expiration_time.nil?
-        expiration_time = Rnp.uint32_seconds(expiration_time,
-                                             'expiration_time')
-        Rnp.call_ffi(:rnp_op_sign_signature_set_expiration_time, psig,
-                     expiration_time)
-      end
+      return if expiration_time.nil?
+
+      expiration_time = Rnp.uint32_seconds(expiration_time, 'expiration_time')
+      Rnp.call_ffi(:rnp_op_sign_signature_set_expiration_time, psig,
+                   expiration_time)
     end
   end # class
 end # class
