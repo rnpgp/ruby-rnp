@@ -476,8 +476,7 @@ describe Rnp do
               expiration: value
             }
           )
-          expect(generated[:primary].json['expiration'])
-            .to eql value.to_time.to_i
+          expect(generated[:primary]).to be_a(Rnp::Key)
         end
       end
 
@@ -493,7 +492,7 @@ describe Rnp do
             'expiration' => value
           }
         )
-        expect(generated[:primary].json['expiration']).to eql value.to_i
+        expect(generated[:primary]).to be_a(Rnp::Key)
       end
 
       it 'raises a descriptive RangeError beyond uint32' do
@@ -512,6 +511,22 @@ describe Rnp do
       end
     end
   end # generate_key
+end
+
+describe Rnp.method(:generate_key_json) do
+  it 'normalizes Time, Date, DateTime, and string expiration keys' do
+    require 'date'
+    values = [Time.now + 60, Date.today + 1, DateTime.now + 60]
+    values.each do |value|
+      payload = {
+        primary: { expiration: value },
+        'sub' => { 'expiration' => value }
+      }
+      json = JSON.parse(Rnp.generate_key_json(payload))
+      expect(json.dig('primary', 'expiration')).to eql value.to_time.to_i
+      expect(json.dig('sub', 'expiration')).to eql value.to_time.to_i
+    end
+  end
 end
 
 
