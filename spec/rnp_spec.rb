@@ -353,6 +353,42 @@ describe Rnp do
     end # each_fingerprint
   end # fingerprints
 
+  describe Rnp.instance_method(:keys) do
+    let(:rnp) do
+      rnp = new_rnp
+      rnp.load_keys(format: 'GPG',
+                    input: Rnp::Input.from_path('spec/data/keyrings/gpg/pubring.gpg'))
+      rnp
+    end
+
+    it 'returns all keys as Rnp::Key objects' do
+      keys = rnp.keys
+      expect(keys.size).to eql 7
+      expect(keys).to all(be_a(Rnp::Key))
+      expect(Set.new(keys.map(&:fingerprint))).to eql Set.new(rnp.fingerprints)
+    end
+  end # keys
+
+  describe Rnp.instance_method(:each_key) do
+    let(:rnp) do
+      rnp = new_rnp
+      rnp.load_keys(format: 'GPG',
+                    input: Rnp::Input.from_path('spec/data/keyrings/gpg/pubring.gpg'))
+      rnp
+    end
+
+    it 'returns an enumerator if not given a block' do
+      expect(rnp.each_key).to be_a(Enumerator)
+      expect(rnp.each_key.map(&:class).uniq).to eql [Rnp::Key]
+    end
+
+    it 'yields each key when given a block' do
+      fingerprints = Set.new
+      rnp.each_key { |key| fingerprints << key.fingerprint }
+      expect(fingerprints).to eql Set.new(rnp.fingerprints)
+    end
+  end # each_key
+
   describe Rnp.instance_method(:grips) do
     let(:rnp) do
       rnp = new_rnp
@@ -422,6 +458,57 @@ describe Rnp do
 
       it 'has the correct userid' do
         expect(@key.primary_userid).to eql 'testuser'
+      end
+    end
+
+    describe 'time-valued expiration' do
+      it 'accepts Time, Date, and DateTime' do
+        require 'date'
+        values = [Time.now + 60, Date.today + 1, DateTime.now + 60]
+        values.each do |value|
+          rnp = new_rnp
+          generated = rnp.generate_key(
+            primary: {
+              type: 'ECDSA',
+              curve: 'NIST P-256',
+              userid: 'testuser',
+              usage: ['sign'],
+              expiration: value
+            }
+          )
+          expect(generated[:primary].json['expiration'])
+            .to eql value.to_time.to_i
+        end
+      end
+
+      it 'accepts a string expiration key' do
+        value = Time.now + 60
+        rnp = new_rnp
+        generated = rnp.generate_key(
+          'primary' => {
+            'type' => 'ECDSA',
+            'curve' => 'NIST P-256',
+            'userid' => 'testuser',
+            'usage' => ['sign'],
+            'expiration' => value
+          }
+        )
+        expect(generated[:primary].json['expiration']).to eql value.to_i
+      end
+
+      it 'raises a descriptive RangeError beyond uint32' do
+        rnp = new_rnp
+        expect do
+          rnp.generate_key(
+            primary: {
+              type: 'ECDSA',
+              curve: 'NIST P-256',
+              userid: 'testuser',
+              usage: ['sign'],
+              expiration: 2**32
+            }
+          )
+        end.to raise_error(RangeError, /outside the supported range/)
       end
     end
   end # generate_key

@@ -232,6 +232,8 @@ class Rnp
   end
 
   def security_rule_time(time)
-    time.is_a?(::Time) ? time.to_i : time
+    return time if time.nil?
+
+    Rnp.time_seconds(time, 'time')
   end
 end

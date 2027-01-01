@@ -106,7 +106,7 @@ class Rnp
     #   signatures. As an integer, this is the number of seconds since the
     #   unix epoch.
     def creation_time=(creation_time)
-      creation_time = creation_time.to_i if creation_time.is_a?(::Time)
+      creation_time = Rnp.uint32_seconds(creation_time, 'creation_time')
       Rnp.call_ffi(:rnp_op_sign_set_creation_time, @ptr, creation_time)
     end
 
@@ -116,6 +116,7 @@ class Rnp
     #   number of seconds. The actual expiration date/time is the creation time
     #   plus this value. A value of 0 will create signatures that do not expire.
     def expiration_time=(expiration_time)
+      expiration_time = Rnp.uint32_seconds(expiration_time, 'expiration_time')
       Rnp.call_ffi(:rnp_op_sign_set_expiration_time, @ptr, expiration_time)
     end
 
@@ -135,7 +136,7 @@ class Rnp
     # @param file_mtime [Time, Integer] the modification date. As an
     #   integer, this is the number of seconds since the unix epoch.
     def file_mtime=(file_mtime)
-      file_mtime = file_mtime.to_i if file_mtime.is_a?(::Time)
+      file_mtime = Rnp.uint32_seconds(file_mtime, 'file_mtime')
       Rnp.call_ffi(:rnp_op_sign_set_file_mtime, @ptr, file_mtime)
     end
 
@@ -152,11 +153,17 @@ class Rnp
     def self.set_signature_options(psig, hash: nil, creation_time: nil,
                                    expiration_time: nil)
       Rnp.call_ffi(:rnp_op_sign_signature_set_hash, psig, hash) unless hash.nil?
-      creation_time = creation_time.to_i if creation_time.is_a?(::Time)
-      Rnp.call_ffi(:rnp_op_sign_signature_set_creation_time, psig,
-                   creation_time) unless creation_time.nil?
-      Rnp.call_ffi(:rnp_op_sign_signature_set_expiration_time, psig,
-                   expiration_time) unless expiration_time.nil?
+      unless creation_time.nil?
+        creation_time = Rnp.uint32_seconds(creation_time, 'creation_time')
+        Rnp.call_ffi(:rnp_op_sign_signature_set_creation_time, psig,
+                     creation_time)
+      end
+      unless expiration_time.nil?
+        expiration_time = Rnp.uint32_seconds(expiration_time,
+                                             'expiration_time')
+        Rnp.call_ffi(:rnp_op_sign_signature_set_expiration_time, psig,
+                     expiration_time)
+      end
     end
   end # class
 end # class

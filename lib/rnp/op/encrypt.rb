@@ -204,7 +204,7 @@ class Rnp
     #   signatures. As an integer, this is the number of seconds
     #   since the unix epoch.
     def creation_time=(creation_time)
-      creation_time = creation_time.to_i if creation_time.is_a?(::Time)
+      creation_time = Rnp.uint32_seconds(creation_time, 'creation_time')
       Rnp.call_ffi(:rnp_op_encrypt_set_creation_time, @ptr, creation_time)
     end
 
@@ -217,7 +217,9 @@ class Rnp
     #        plus this value. A value of 0 will create signatures that do not
     #        expire.
     def expiration_time=(expiration_time)
-      Rnp.call_ffi(:rnp_op_encrypt_set_expiration_time, @ptr, expiration_time)
+      expiration_time = Rnp.uint32_seconds(expiration_time, 'expiration_time')
+      Rnp.call_ffi(:rnp_op_encrypt_set_expiration_time, @ptr,
+                   expiration_time)
     end
 
     # Set additional encryption flags.
@@ -245,7 +247,7 @@ class Rnp
     # @param file_mtime [Time, Integer] the modification date. As an
     #   integer, this is the number of seconds since the unix epoch.
     def file_mtime=(file_mtime)
-      file_mtime = file_mtime.to_i if file_mtime.is_a?(::Time)
+      file_mtime = Rnp.uint32_seconds(file_mtime, 'file_mtime')
       Rnp.call_ffi(:rnp_op_encrypt_set_file_mtime, @ptr, file_mtime)
     end
 

@@ -156,6 +156,7 @@ class Rnp
     #   considered expired. A value of 0 indicates no expiration.
     #   Note that there is an upper limit of 2^32-1.
     def lifetime=(secs)
+      secs = Rnp.uint32_seconds(secs, 'lifetime')
       Rnp.call_ffi(:rnp_op_generate_set_expiration, @ptr, secs)
     end
 

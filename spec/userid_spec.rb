@@ -110,6 +110,13 @@ describe Rnp::UserID do
     end
   end
 
+  describe Rnp::Key.instance_method(:add_userid) do
+    it 'raises a descriptive RangeError beyond uint32 expiration' do
+      expect { key.add_userid('too-long', expiration_time: 2**32) }
+        .to raise_error(RangeError, /outside the supported range/)
+    end
+  end
+
   describe 'key handle lifetime' do
     it 'keeps the owning key alive while the uid is in use' do
       # the uid handle references the key internally; the key object

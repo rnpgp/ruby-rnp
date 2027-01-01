@@ -30,3 +30,51 @@ Or install it yourself as:
 ----
 gem install rnp
 ----
+
+== Generating and saving keys
+
+[source,ruby]
+----
+require 'rnp'
+
+rnp = Rnp.new
+generated = rnp.generate_key(
+  primary: {
+    type: 'ECDSA',
+    curve: 'NIST P-256',
+    userid: 'Example User',
+    usage: [:sign]
+  },
+  sub: {
+    type: 'ECDH',
+    curve: 'NIST P-256',
+    usage: [:encrypt]
+  }
+)
+primary = generated[:primary]
+
+# expire the primary key one year from now
+primary.set_expiration(365 * 24 * 60 * 60)
+
+# save all loaded keys as GPG keyrings
+public_output = Rnp::Output.to_path('pubring.gpg')
+rnp.save_keys(output: public_output, format: 'GPG',
+              public_keys: true, secret_keys: false)
+public_output.close
+
+secret_output = Rnp::Output.to_path('secring.gpg')
+rnp.save_keys(output: secret_output, format: 'GPG',
+              public_keys: false, secret_keys: true)
+secret_output.close
+----
+
+A single key can also be exported in ASCII-armored form with
+`primary.export_public(with_subkeys: true)` and
+`primary.export_secret(with_subkeys: true)`. In a later session, load the
+saved keyrings with `Rnp#load_keys` using `Rnp::Input.from_path`.
+
+Keys created with `Rnp#generate_key`, `Rnp#start_generate`, and the signing and
+encryption option setters accept `Time`, `Date`, and `DateTime` objects as well
+as integer seconds for their time options. Values passed to 32-bit seconds
+fields (such as `expiration_time` and `lifetime`) must be between 0 and
+4294967295; larger values raise a `RangeError` naming the argument.

@@ -53,7 +53,7 @@ class Rnp
     #   integer, this is the number of seconds since the unix epoch.
     # @return [void]
     def creation_time=(creation_time)
-      creation_time = creation_time.to_i if creation_time.is_a?(::Time)
+      creation_time = Rnp.uint32_seconds(creation_time, 'creation_time')
       Rnp.call_ffi(:rnp_key_signature_set_creation, @ptr, creation_time)
     end
 
@@ -78,6 +78,7 @@ class Rnp
     #   indicates no expiration.
     # @return [void]
     def key_expiration=(expiration)
+      expiration = Rnp.uint32_seconds(expiration, 'expiration')
       Rnp.call_ffi(:rnp_key_signature_set_key_expiration, @ptr, expiration)
     end
 

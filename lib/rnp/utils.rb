@@ -22,6 +22,35 @@ class Rnp
     nil
   end
 
+  # Convert a Time, Date, DateTime, or Integer to seconds since the Unix
+  # epoch. Date and DateTime are supported when the date library is loaded.
+  #
+  # @api private
+  def self.time_seconds(value, name = 'time')
+    return value if value.is_a?(Integer)
+    return value.to_i if value.is_a?(Time)
+    if defined?(::Date) && value.is_a?(::Date)
+      return value.to_time.to_i
+    end
+
+    raise TypeError,
+          "#{name} must be an Integer, Time, Date, or DateTime"
+  end
+
+  # Convert and validate a value passed to an unsigned 32-bit seconds
+  # parameter (expiration times, lifetimes, creation times).
+  #
+  # @api private
+  def self.uint32_seconds(value, name = 'expiration_time')
+    value = time_seconds(value, name)
+    unless value.between?(0, 0xffffffff)
+      raise RangeError,
+            "#{name} #{value} is outside the supported range " \
+            "0..4294967295 seconds"
+    end
+    value
+  end
+
   # @api private
   def self.inspect_ptr(myself)
     ptr_format = "0x%0#{FFI::Pointer.size * 2}x"

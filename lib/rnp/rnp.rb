@@ -110,7 +110,11 @@ class Rnp
   # @param description [String, Hash]
   # @return [Hash<Symbol, Key>] a hash containing the generated key(s)
   def generate_key(description)
-    description = JSON.generate(description) unless description.is_a?(String)
+    if description.is_a?(Hash)
+      description = JSON.generate(normalize_generate_key_options(description))
+    elsif !description.is_a?(String)
+      description = JSON.generate(description)
+    end
     pptr = FFI::MemoryPointer.new(:pointer)
     Rnp.call_ffi(:rnp_generate_key_json, @ptr, description, pptr)
     begin
@@ -332,6 +336,25 @@ class Rnp
     define_method("#{identifier_type}s".to_sym) do
       each_identifier(identifier_type).to_a
     end
+  end
+
+  # Enumerate each {Key} in the keyring.
+  #
+  # @return [self, Enumerator] an enumerator when no block is given
+  def each_key(&block)
+    block or return enum_for(:each_key)
+    each_fingerprint do |fpr|
+      key = find_key(fingerprint: fpr)
+      yield key if key
+    end
+    self
+  end
+
+  # Get a list of all {Key} objects in the keyring.
+  #
+  # @return [Array<Key>]
+  def keys
+    each_key.to_a
   end
 
   def public_key_count
@@ -680,6 +703,23 @@ class Rnp
   end
 
   private
+
+  def normalize_generate_key_options(value)
+    case value
+    when Hash
+      value.each_with_object({}) do |(key, item), out|
+        out[key] = if key == :expiration || key == 'expiration'
+                     item.nil? ? item : Rnp.uint32_seconds(item, 'expiration')
+                   else
+                     normalize_generate_key_options(item)
+                   end
+      end
+    when Array
+      value.map { |item| normalize_generate_key_options(item) }
+    else
+      value
+    end
+  end
 
   def make_key_provider(provider)
     lambda do |_rnp, _ctx, identifier_type, identifier, secret|

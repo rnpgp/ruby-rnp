@@ -46,3 +46,14 @@ pp sub2.json
   key.lock
 end
 
+# save the keys as GPG keyrings so they can be loaded in a later session
+public_output = Rnp::Output.to_path('pubring.gpg')
+rnp.save_keys(output: public_output, format: 'GPG',
+              public_keys: true, secret_keys: false)
+public_output.close
+
+secret_output = Rnp::Output.to_path('secring.gpg')
+rnp.save_keys(output: secret_output, format: 'GPG',
+              public_keys: false, secret_keys: true)
+secret_output.close
+
