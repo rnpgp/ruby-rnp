@@ -8,6 +8,8 @@ https://github.com/rnpgp/rnp[librnp OpenPGP library].
 
 Documentation is available on https://www.rubydoc.info/github/rnpgp/ruby-rnp/main/[RubyDoc].
 
+The https://www.rnpgp.org/docs/[RNP documentation hub] collects the C API reference, command-line manuals, task tutorials and guides for all bindings.
+
 == Requirements
 
 Ruby 2.7 or newer, on any platform Ruby itself runs on. Ruby 4.1.0 final is
