@@ -18,9 +18,10 @@ its own OIDC token for a short-lived API key.
    platform:<platform>`), runs `audit:linkage`, `audit:symbols` and
    `audit:doctrine`, and then proves the artifact by installing it into a
    clean `GEM_HOME` and running the whole suite there (`audit:install`) with
-   no system librnp within reach. Linux legs build inside `ruby:3.3-bullseye`
-   (glibc floor 2.31) and `ruby:3.3-alpine` containers; Windows legs build
-   with MSVC against a static vcpkg triplet.
+   no system librnp within reach. Linux glibc legs build inside
+   `ruby:3.3-bullseye` (glibc floor 2.31; no ruby:4.1-bullseye image is
+   published) and the musl legs inside `ruby:4.1-alpine` containers; Windows
+   legs build with MSVC against a static vcpkg triplet.
 3. *smoke-ruby-versions* - the already-built gems installed again under the
    oldest and the newest supported Ruby, on Linux, macOS and Windows.
 4. *release* - checks the variant set is complete, that every variant ships
