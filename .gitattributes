@@ -1,0 +1,4 @@
+# Conformance corpus fixtures are byte-exact OpenPGP data. Never convert
+# line endings on checkout; Windows CRLF conversion breaks detached
+# signatures and plaintext comparisons.
+conformance/v1/** -text
