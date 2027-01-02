@@ -110,20 +110,14 @@ jobs:
         os: [ 'ubuntu-latest', 'macos-latest', 'windows-latest' ]
         # 4.1 is current (released 2026-12-25); 3.1 is the oldest Ruby the
         # development dependencies still install on. ruby/setup-ruby@v1
-        # ships Ruby 4.1.0 final on Linux and macOS and stays on the floating
-        # v1 tag, never pinned to a specific release.
+        # ships Ruby 4.1.0 final on Linux, macOS and Windows (RubyInstaller
+        # 4.1.0) and stays on the floating v1 tag, never pinned to a release.
         ruby: [ '3.1', '3.2', '3.3', '3.4', '4.1', 'head' ]
         rnp: ${{ fromJson(needs.prepare.outputs.matrix) }}
         env: [ { COVERAGE: false } ]
-        exclude:
-        # RubyInstaller has no 4.1 build yet, and setup-ruby fails the job
-        # outright ("Unknown version 4.1 for ruby"), so Windows runs 3.1-3.4
-        # and head until it does - then drop this exclusion.
-        - os: 'windows-latest'
-          ruby: '4.1'
         include:
         - os: 'ubuntu-latest'
-          ruby: '3.4'
+          ruby: '4.1'
           rnp: ${{ needs.prepare.outputs.coverage }}
           env: { COVERAGE: 'true' }
 
@@ -275,10 +269,9 @@ jobs:
   # The Ruby in those containers only drives rake and gem packaging: the gem
   # is FFI-based, so it has no per-minor native ABI and no rake-compiler-dock
   # cross-build image is involved (rake-compiler-dock#222 tracks Ruby 4.1 in
-  # that image). Official ruby:4.1 bullseye and alpine images are not
-  # published yet, so the containers stay on ruby:3.3 while Ruby 4.1.0 final
-  # packages the macOS gems and the source gem and runs the smoke legs via
-  # ruby/setup-ruby@v1.
+  # that image). The glibc containers stay on ruby:3.3-bullseye because the
+  # gem's glibc floor is 2.31 and no official ruby:4.1-bullseye image is
+  # published; the musl containers use ruby:4.1-alpine.
   build-precompiled:
     name: precompiled gem (${{ matrix.platform }})
     needs: prepare
@@ -297,11 +290,11 @@ jobs:
           libc: glibc
         - platform: x86_64-linux-musl
           os: ubuntu-22.04
-          container: ruby:3.3-alpine
+          container: ruby:4.1-alpine
           libc: musl
         - platform: aarch64-linux-musl
           os: ubuntu-24.04-arm
-          container: ruby:3.3-alpine
+          container: ruby:4.1-alpine
           libc: musl
         # macos-15 (arm64) and macos-15-intel are pinned images, so a
         # floating Xcode cannot change codegen between two builds of the
@@ -312,15 +305,13 @@ jobs:
         - platform: arm64-darwin
           os: macos-15
           ruby: '4.1'
-        # Windows has no RubyInstaller 4.1 build yet: build with 3.4 and let
-        # the 4.1 smoke leg cover it when the runner provides it.
         - platform: x64-mingw-ucrt
           os: windows-latest
-          ruby: '3.4'
+          ruby: '4.1'
           triplet: x64-windows-static
         - platform: aarch64-mingw-ucrt
           os: windows-11-arm
-          ruby: '3.4'
+          ruby: '4.1'
           triplet: arm64-windows-static
         # the pure-Ruby source gem: the fallback for platforms no gem covers
         - platform: any
@@ -490,14 +481,11 @@ jobs:
         - os: windows-latest
           platform: x64-mingw-ucrt
           ruby: '3.4'
-        # experimental until RubyInstaller publishes a 4.1 build
         - os: windows-latest
           platform: x64-mingw-ucrt
           ruby: '4.1'
-          experimental: true
 
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.experimental || false }}
     steps:
     - name: Checkout ruby-rnp
       uses: actions/checkout@v4
