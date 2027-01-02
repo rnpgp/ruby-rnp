@@ -121,7 +121,8 @@ describe 'security profile' do
            skip: !LibRnp::HAVE_RNP_GET_SECURITY_RULE_AT do
     it 'enumerates every rule and normalizes the type string' do
       rules = rnp.security_rules
-      types = ['hash algorithm', 'symmetric algorithm', 'public key algorithm']
+      types = ['hash algorithm', 'symmetric algorithm', 'public key algorithm',
+               'integrity', 's2k', 'aead', 'any']
       rules.each_with_index do |rule, index|
         expect(rnp.security_rule_at(index)).to eql rule
         expect(rule[:name]).to be_a(String)

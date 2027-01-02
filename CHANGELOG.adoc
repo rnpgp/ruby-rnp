@@ -21,6 +21,9 @@
 * Add `Rnp::Output#close` to finish and destroy an output immediately;
   on Windows a finished file output keeps its handle until destroyed, so
   close it before reading the file
+* Handle librnp main's `integrity` rule kind in security-rule
+  enumeration, its explicit-password key generation contract, and raw
+  old-format packet headers in exported binary signatures
 
 === 1.2.1 [21-12-2026]
 * Expose security-rule enumeration, FIPS-mode query, and
