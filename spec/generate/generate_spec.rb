@@ -356,7 +356,18 @@ end
 
 describe Rnp::Generate.instance_method(:request_password=),
          skip: !LibRnp::HAVE_RNP_OP_GENERATE_SET_REQUEST_PASSWORD do
-  it "requests the password via the password provider" do
+  def provider_request_supported?
+    rnp = Rnp.new
+    op = rnp.start_generate(type: "RSA")
+    op.request_password = true
+    true
+  rescue Rnp::Error
+    false
+  end
+
+  it "requests the password via the password provider when supported" do
+    skip "librnp requires an explicit password for generated keys" unless provider_request_supported?
+
     rnp = Rnp.new
     rnp.password_provider = "gen-password"
     op = rnp.start_generate(type: "RSA")
@@ -366,6 +377,17 @@ describe Rnp::Generate.instance_method(:request_password=),
     op.execute
     expect(op.key.protected?).to be true
     expect(op.key.unlock("gen-password").locked?).to be false
+  end
+
+  it "rejects the password provider request when an explicit password is required" do
+    skip "librnp supports the password provider for generated keys" if provider_request_supported?
+
+    rnp = Rnp.new
+    rnp.password_provider = "gen-password"
+    op = rnp.start_generate(type: "RSA")
+    op.bits = 1024
+    op.userid = "protected-gen"
+    expect { op.request_password = true }.to raise_error(Rnp::Error, /Not supported/i)
   end
 
   it "generates an unprotected key by default" do

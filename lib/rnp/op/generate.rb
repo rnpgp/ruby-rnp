@@ -119,6 +119,9 @@ class Rnp
     # be used to protect the key.
     #
     # @note This is ignored if a password was set via {#password=}.
+    # @note Recent librnp releases only protect newly generated keys with
+    #   an explicit password and reject requesting a password with
+    #   Rnp::Error; use {#password=} instead.
     #
     # @param request [Boolean] true to enable password requesting
     #   (default is false, i.e. the key is generated unencrypted)

@@ -16,12 +16,18 @@ class Rnp
     default: LibRnp::RNP_SECURITY_DEFAULT
   }.freeze
 
-  # Short rule-table type strings mapped to the feature type strings
-  # accepted by {#add_security_rule}.
+  # Short rule-table type strings mapped to normalized feature type names.
+  # The first three are the type strings accepted by {#add_security_rule};
+  # the remaining kinds can appear in profile rules enumerated by
+  # {#security_rule_at} but are not accepted for user-added rules.
   SECURITY_RULE_TYPES = {
     'hash' => 'hash algorithm',
     'symmetric' => 'symmetric algorithm',
-    'public-key' => 'public key algorithm'
+    'public-key' => 'public key algorithm',
+    'integrity' => 'integrity',
+    's2k' => 's2k',
+    'aead' => 'aead',
+    'any' => 'any'
   }.freeze
 
   # Security rule usage symbols mapped to the corresponding action flag.
@@ -149,8 +155,8 @@ class Rnp
   #
   # @param index [Integer] the 0-based rule index
   # @return [Hash<Symbol, Object>] a hash with :type (the feature type
-  #   string accepted by {#add_security_rule}), :name, :flags, :from and
-  #   :level keys
+  #   string accepted by {#add_security_rule}, or a profile rule kind such
+  #   as 'integrity', 's2k' or 'aead'), :name, :flags, :from and :level keys
   def security_rule_at(index)
     ptype = FFI::MemoryPointer.new(:pointer)
     pname = FFI::MemoryPointer.new(:pointer)
